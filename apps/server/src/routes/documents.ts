@@ -5,6 +5,7 @@ import type { QuotaPolicy, StorageProvider } from '../adapters/types.js';
 import type { AppEnv } from '../config/env.js';
 import type { DatabaseContext } from '../db/index.js';
 import { detectDocumentTypeFromContent } from '../lib/file-validation.js';
+import type { LlmService } from '../llm/index.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
   createDocument,
@@ -14,15 +15,17 @@ import {
   getSessionById,
   listDocumentsBySession,
 } from '../repositories/index.js';
+import { DocumentNotFoundError, processDocument } from '../services/process-document.js';
 
 export interface DocumentsRouterDeps {
   env: AppEnv;
   db: DatabaseContext;
   storage: StorageProvider;
   quota: QuotaPolicy;
+  llm: LlmService;
 }
 
-export function createDocumentsRouter({ env, db, storage, quota }: DocumentsRouterDeps) {
+export function createDocumentsRouter({ env, db, storage, quota, llm }: DocumentsRouterDeps) {
   const router = new Hono<{ Variables: AppVariables }>();
 
   router.get('/sessions/:sessionId/documents', async (c) => {
@@ -144,6 +147,46 @@ export function createDocumentsRouter({ env, db, storage, quota }: DocumentsRout
 
     await storage.delete(doc.storage_path).catch(() => {});
     return c.json({ ok: true });
+  });
+
+  router.post('/sessions/:sessionId/documents/:documentId/process', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+    const documentId = c.req.param('documentId');
+
+    const session = await getSessionById(userId, db.db, sessionId);
+    if (!session) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    const doc = await getDocumentById(userId, db.db, documentId);
+    if (!doc || doc.session_id !== sessionId) {
+      return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
+    }
+
+    try {
+      const result = await processDocument({
+        userId,
+        db: db.db,
+        storage,
+        llm,
+        env,
+        documentId,
+      });
+
+      return c.json({
+        document: result.document,
+        nodes_created: result.nodesCreated,
+        links_created: result.linksCreated,
+        progress: result.progress,
+      });
+    } catch (error) {
+      if (error instanceof DocumentNotFoundError) {
+        return c.json({ error: error.message }, 404);
+      }
+      const message = error instanceof Error ? error.message : 'Gagal memproses dokumen.';
+      return c.json({ error: message }, 422);
+    }
   });
 
   return router;

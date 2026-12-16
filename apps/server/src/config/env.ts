@@ -1,6 +1,16 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD_PAGES } from '@nodus/shared';
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { z } from 'zod';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootEnvPath = path.resolve(__dirname, '../../../../.env');
+if (existsSync(rootEnvPath)) {
+  dotenv.config({ path: rootEnvPath });
+}
+dotenv.config();
 
 const optionalTrimmedString = z
   .string()
@@ -26,10 +36,14 @@ const envSchema = z
       .min(1024)
       .default(50 * 1024 * 1024),
     MAX_IMAGE_DIMENSION: z.coerce.number().int().min(64).default(4_096),
+    PDF_RENDER_SCALE: z.coerce.number().min(0.5).max(3).default(1.5),
+    PDF_MAX_RENDER_PIXELS: z.coerce.number().int().min(100_000).default(2_400_000),
     LLM_MODE: z.enum(['mock', 'live']).default('mock'),
     LLM_BASE_URL: z.string().trim().min(1).default('https://api.openai.com/v1'),
     LLM_API_KEY: optionalTrimmedString,
     LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
+    LLM_RESPONSE_FORMAT: z.enum(['json_schema', 'json_object', 'none']).default('json_schema'),
+    LLM_MAX_TOKENS: z.coerce.number().int().min(256).max(8192).default(8192),
     LLM_MODEL: optionalTrimmedString,
     LLM_FALLBACK_MODEL: optionalTrimmedString,
     MODEL_EXTRACT: optionalTrimmedString,

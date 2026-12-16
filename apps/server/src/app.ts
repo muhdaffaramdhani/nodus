@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { createAdapters, type ModeAdapters } from './adapters/index.js';
 import type { AppEnv } from './config/env.js';
 import type { DatabaseContext } from './db/index.js';
+import { createLlmService, type LlmService } from './llm/index.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createSessionsRouter } from './routes/sessions.js';
@@ -11,9 +12,15 @@ export interface AppDependencies {
   env: AppEnv;
   db: DatabaseContext;
   adapters?: ModeAdapters;
+  llm?: LlmService;
 }
 
-export function createApp({ env, db, adapters = createAdapters(env) }: AppDependencies) {
+export function createApp({
+  env,
+  db,
+  adapters = createAdapters(env),
+  llm = createLlmService(env),
+}: AppDependencies) {
   const app = new Hono<{ Variables: AppVariables }>();
 
   app.use('/api/*', cors({ origin: env.CORS_ORIGIN }));
@@ -53,6 +60,7 @@ export function createApp({ env, db, adapters = createAdapters(env) }: AppDepend
       db,
       storage: adapters.storage,
       quota: adapters.quota,
+      llm,
     }),
   );
 

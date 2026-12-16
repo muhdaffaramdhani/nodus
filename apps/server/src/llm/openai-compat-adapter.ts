@@ -28,6 +28,7 @@ export interface OpenAICompatPayload {
   model: string;
   messages: LlmCompletionRequest['messages'];
   temperature?: number;
+  max_tokens?: number;
   response_format?:
     | { type: 'json_object' }
     | {
@@ -50,7 +51,12 @@ export function buildOpenAICompatPayload(request: LlmCompletionRequest): OpenAIC
     payload.temperature = request.temperature;
   }
 
-  if (request.jsonSchema) {
+  if (request.maxTokens !== undefined) {
+    payload.max_tokens = request.maxTokens;
+  }
+
+  const mode = request.responseFormatMode ?? (request.jsonSchema ? 'json_schema' : 'none');
+  if (mode === 'json_schema' && request.jsonSchema) {
     payload.response_format = {
       type: 'json_schema',
       json_schema: {
@@ -59,6 +65,8 @@ export function buildOpenAICompatPayload(request: LlmCompletionRequest): OpenAIC
         schema: request.jsonSchema.schema,
       },
     };
+  } else if (mode === 'json_object') {
+    payload.response_format = { type: 'json_object' };
   }
 
   return payload;

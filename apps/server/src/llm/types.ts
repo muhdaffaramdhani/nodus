@@ -13,12 +13,16 @@ export interface LlmJsonSchemaSpec {
   schema: Record<string, unknown>;
 }
 
+export type LlmResponseFormatMode = 'json_schema' | 'json_object' | 'none';
+
 export interface LlmCompletionRequest {
   model: string;
   messages: LlmMessage[];
   temperature?: number;
+  maxTokens?: number;
   schemaName?: string;
   jsonSchema?: LlmJsonSchemaSpec;
+  responseFormatMode?: LlmResponseFormatMode;
 }
 
 export interface LlmCompletionResponse {

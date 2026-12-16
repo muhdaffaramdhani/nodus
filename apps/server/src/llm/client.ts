@@ -105,7 +105,9 @@ export class LlmService {
         model,
         messages: currentMessages,
         temperature: params.temperature,
+        maxTokens: this.env.LLM_MAX_TOKENS,
         schemaName: params.schemaName,
+        responseFormatMode: this.env.LLM_RESPONSE_FORMAT,
         jsonSchema: params.jsonSchema
           ? { name: params.schemaName, schema: params.jsonSchema }
           : undefined,
