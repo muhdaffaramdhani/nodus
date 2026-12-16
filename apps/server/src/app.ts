@@ -6,6 +6,7 @@ import type { DatabaseContext } from './db/index.js';
 import { createLlmService, type LlmService } from './llm/index.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
 import { createDocumentsRouter } from './routes/documents.js';
+import { createQuizRouter } from './routes/quiz.js';
 import { createSessionsRouter } from './routes/sessions.js';
 
 export interface AppDependencies {
@@ -63,6 +64,7 @@ export function createApp({
       llm,
     }),
   );
+  app.route('/api', createQuizRouter({ db, llm, quota: adapters.quota }));
 
   app.get('/api/admin/ping', requireAdmin(), (c) => {
     return c.json({ ok: true });

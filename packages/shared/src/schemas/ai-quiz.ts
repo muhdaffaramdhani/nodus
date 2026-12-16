@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { questionDifficultySchema } from './domain.js';
+import { questionDifficultySchema, questionTypeSchema } from './domain.js';
 import type { ValidationResult } from './ai-merge.js';
 
 export const mcqQuestionSchema = z
@@ -77,6 +77,87 @@ export function validateQuizOutput(
   }
 
   return { success: true, data: parsed.data };
+}
+
+export const quizScopeSchema = z.enum(['all', 'subtree']);
+export type QuizScope = z.infer<typeof quizScopeSchema>;
+
+export const quizDifficultyFilterSchema = z.enum(['easy', 'medium', 'hard', 'mixed']);
+export type QuizDifficultyFilter = z.infer<typeof quizDifficultyFilterSchema>;
+
+export const generateQuizRequestSchema = z
+  .object({
+    scope: quizScopeSchema.default('all'),
+    root_node_id: z.string().trim().min(1).optional(),
+    count: z.number().int().min(1).max(20).default(5),
+    types: z.array(questionTypeSchema).min(1).default(['mcq', 'tf']),
+    difficulty: quizDifficultyFilterSchema.default('mixed'),
+    focus_weak_nodes: z.boolean().default(false),
+  })
+  .refine((val) => val.scope !== 'subtree' || Boolean(val.root_node_id), {
+    message: 'root_node_id wajib diisi untuk scope subtree',
+    path: ['root_node_id'],
+  });
+export type GenerateQuizRequest = z.infer<typeof generateQuizRequestSchema>;
+
+export const publicQuizQuestionSchema = z.object({
+  id: z.string().trim().min(1),
+  node_id: z.string().trim().min(1),
+  type: questionTypeSchema,
+  question: z.string().trim().min(1),
+  options: z.array(z.string().trim().min(1)).nullable(),
+  difficulty: questionDifficultySchema,
+});
+export type PublicQuizQuestion = z.infer<typeof publicQuizQuestionSchema>;
+
+export function normalizeQuestionText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export interface QuizItemValidationOptions {
+  validNodeIds: ReadonlySet<string>;
+  allowedTypes?: ReadonlySet<'mcq' | 'tf'>;
+  seenQuestions?: ReadonlySet<string>;
+}
+
+export function validateQuizQuestionItem(
+  input: unknown,
+  options: QuizItemValidationOptions,
+): ValidationResult<AiQuizQuestion> {
+  const parsed = aiQuizQuestionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      errors: parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+    };
+  }
+
+  const errors: string[] = [];
+  const q = parsed.data;
+
+  if (!options.validNodeIds.has(q.node_id)) {
+    errors.push(`node_id tidak valid untuk scope sesi ini: ${q.node_id}`);
+  }
+
+  if (options.allowedTypes && !options.allowedTypes.has(q.type)) {
+    errors.push(`tipe soal ${q.type} tidak termasuk dalam tipe yang diminta`);
+  }
+
+  if (options.seenQuestions && options.seenQuestions.has(normalizeQuestionText(q.question))) {
+    errors.push('pertanyaan duplikat dengan soal sebelumnya');
+  }
+
+  if (errors.length > 0) {
+    return { success: false, errors };
+  }
+
+  return { success: true, data: q };
 }
 
 export function getAiQuizJsonSchema() {
