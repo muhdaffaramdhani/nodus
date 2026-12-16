@@ -25,6 +25,7 @@ const envSchema = z
       .int()
       .min(1024)
       .default(50 * 1024 * 1024),
+    MAX_IMAGE_DIMENSION: z.coerce.number().int().min(64).default(4_096),
     LLM_MODE: z.enum(['mock', 'live']).default('mock'),
     LLM_BASE_URL: z.string().trim().min(1).default('https://api.openai.com/v1'),
     LLM_API_KEY: optionalTrimmedString,
