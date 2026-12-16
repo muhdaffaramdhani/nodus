@@ -1,3 +1,4 @@
+import { applyMergeRequestSchema } from '@nodus/shared';
 import { Hono } from 'hono';
 import type { StorageProvider } from '../adapters/types.js';
 import type { AppEnv } from '../config/env.js';
@@ -5,9 +6,11 @@ import type { DatabaseContext } from '../db/index.js';
 import type { LlmService } from '../llm/client.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
+  applyMergeDraftInTransaction,
   getDocumentById,
   getSessionById,
   listPendingMergeDraftsBySession,
+  rejectMergeDraftPending,
 } from '../repositories/index.js';
 import { mergeDocumentForDocument, MergeDocumentError } from '../services/merge-document.js';
 import { enqueueSessionTask } from '../services/session-queue.js';
@@ -63,6 +66,66 @@ export function createMergeRouter({ env, db, storage, llm }: MergeRouterDeps) {
 
     const drafts = await listPendingMergeDraftsBySession(userId, db.db, sessionId);
     return c.json({ drafts });
+  });
+
+  router.post('/merge-drafts/:draftId/apply', async (c) => {
+    const raw: unknown = await c.req.json().catch(() => null);
+    const parsed = applyMergeRequestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? 'Pilihan operasi tidak valid' },
+        400,
+      );
+    }
+
+    const { userId } = c.get('auth');
+    const result = await applyMergeDraftInTransaction(userId, db.db, {
+      draftId: c.req.param('draftId'),
+      selectedIndices: parsed.data.selected_indices,
+    });
+
+    if (result.kind === 'not_found') {
+      return c.json({ error: 'Draf penggabungan tidak ditemukan' }, 404);
+    }
+    if (result.kind === 'rejected') {
+      return c.json({ error: 'Draf ini sudah ditolak dan tidak dapat diterapkan' }, 409);
+    }
+    if (result.kind === 'already_applied') {
+      return c.json(
+        {
+          draft_id: result.draft_id,
+          status: 'applied',
+          already_applied: true,
+          applied_count: 0,
+          created_node_ids: [],
+          updated_node_ids: [],
+          skipped_operations: [],
+        },
+        200,
+      );
+    }
+
+    return c.json({
+      draft_id: result.draft_id,
+      status: 'applied',
+      already_applied: false,
+      applied_count: result.applied_count,
+      created_node_ids: result.created_node_ids,
+      updated_node_ids: result.updated_node_ids,
+      skipped_operations: result.skipped_operations,
+    });
+  });
+
+  router.post('/merge-drafts/:draftId/reject', async (c) => {
+    const { userId } = c.get('auth');
+    const outcome = await rejectMergeDraftPending(userId, db.db, c.req.param('draftId'));
+    if (outcome === 'not_found') {
+      return c.json({ error: 'Draf penggabungan tidak ditemukan' }, 404);
+    }
+    if (outcome === 'already_processed') {
+      return c.json({ error: 'Draf ini sudah diproses sebelumnya' }, 409);
+    }
+    return c.json({ ok: true, status: 'rejected' });
   });
 
   return router;

@@ -1,12 +1,13 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LocalQuotaPolicy, LocalStorageProvider, type AuthProvider } from '../adapters/index.js';
 import { createApp } from '../app.js';
 import { parseEnv } from '../config/env.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
-import { usageLog } from '../db/schema.js';
+import { nodes, usageLog } from '../db/schema.js';
 import { LlmService } from '../llm/client.js';
 import type { LlmProvider } from '../llm/types.js';
 import {
@@ -14,6 +15,7 @@ import {
   createNode,
   createSession,
   getDocumentById,
+  listNodeSourcesBySession,
   listNodesBySession,
   listPendingMergeDraftsBySession,
   updateMergeDraftStatus,
@@ -361,5 +363,180 @@ describe('merge-document service & endpoints', () => {
 
     const drafts = await listPendingMergeDraftsBySession('user-1', dbCtx.db, 'sess-m2');
     expect(drafts).toHaveLength(1);
+  });
+
+  it('apply-merge menerapkan operasi terpilih dalam transaksi, mencatat node_sources, idempoten saat bersamaan, dan mendukung reject', async () => {
+    await createSession('user-1', dbCtx.db, { id: 'sess-apply', title: 'Sesi Apply' });
+    await storage.put('sess-apply/d1.txt', new TextEncoder().encode('Basis data relasional.'));
+    await createDocument('user-1', dbCtx.db, {
+      id: 'doc-a1',
+      session_id: 'sess-apply',
+      file_name: 'd1.txt',
+      file_type: 'txt',
+      order_no: 1,
+      page_count: 1,
+      storage_path: 'sess-apply/d1.txt',
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-a-root',
+      session_id: 'sess-apply',
+      parent_id: null,
+      label: 'Basis Data',
+      detail: 'Konsep awal.',
+      level: 0,
+      source_doc_id: 'doc-a1',
+      source_page: 1,
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-a-edited',
+      session_id: 'sess-apply',
+      parent_id: 'node-a-root',
+      label: 'Tabel',
+      detail: 'Diedit user.',
+      level: 1,
+      source_doc_id: 'doc-a1',
+      source_page: 1,
+      edited_by_user: false,
+    });
+
+    await storage.put('sess-apply/d2.txt', new TextEncoder().encode('Indeks B-Tree dan Locking.'));
+    await createDocument('user-1', dbCtx.db, {
+      id: 'doc-a2',
+      session_id: 'sess-apply',
+      file_name: 'd2.txt',
+      file_type: 'txt',
+      order_no: 2,
+      page_count: 1,
+      storage_path: 'sess-apply/d2.txt',
+    });
+
+    const app = makeApp({
+      async generate() {
+        return {
+          text: JSON.stringify({
+            operations: [
+              {
+                type: 'add_node',
+                temp_id: 'm1_1',
+                parent_id: 'node-a-root',
+                label: 'Indeks B-Tree',
+                detail: 'Struktur indeks.',
+                source: { page: 1 },
+              },
+              {
+                type: 'add_node',
+                temp_id: 'm1_2',
+                parent_id: 'node-a-root',
+                label: 'Tidak Dipilih',
+                detail: 'Harus diabaikan.',
+                source: { page: 1 },
+              },
+              {
+                type: 'merge_into',
+                target_node_id: 'node-a-root',
+                additional_detail: 'Diperkaya dari d2.',
+                source: { page: 1 },
+              },
+              {
+                type: 'extend_detail',
+                node_id: 'node-a-edited',
+                additional_detail: 'Jangan timpa.',
+              },
+            ],
+          }),
+          tokens_in: 50,
+          tokens_out: 60,
+          model: 'mock',
+        };
+      },
+    });
+
+    const mergeRes = await app.request('/api/documents/doc-a2/merge', {
+      method: 'POST',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(mergeRes.status).toBe(200);
+    const mergeBody = (await mergeRes.json()) as { draft: { id: string } };
+    const draftId = mergeBody.draft.id;
+
+    // Simulasikan pengguna mengedit node-a-edited setelah draf dibuat -> apply-merge wajib melewatinya
+    await dbCtx.db.update(nodes).set({ edited_by_user: true }).where(eq(nodes.id, 'node-a-edited'));
+
+    // User lain ditolak 404
+    const otherApply = await app.request(`/api/merge-drafts/${draftId}/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-2' },
+      body: JSON.stringify({ selected_indices: [0] }),
+    });
+    expect(otherApply.status).toBe(404);
+
+    // Dua klik bersamaan -> hanya diterapkan sekali
+    const [a1, a2] = await Promise.all([
+      app.request(`/api/merge-drafts/${draftId}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+        body: JSON.stringify({ selected_indices: [0, 2, 3] }),
+      }),
+      app.request(`/api/merge-drafts/${draftId}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+        body: JSON.stringify({ selected_indices: [0, 2, 3] }),
+      }),
+    ]);
+
+    expect(a1.status).toBe(200);
+    expect(a2.status).toBe(200);
+    const ab1 = (await a1.json()) as {
+      already_applied: boolean;
+      applied_count: number;
+      created_node_ids: string[];
+      skipped_operations: Array<{ index: number }>;
+    };
+    const ab2 = (await a2.json()) as {
+      already_applied: boolean;
+      applied_count: number;
+      skipped_operations: Array<{ index: number }>;
+    };
+
+    const fresh = ab1.already_applied ? ab2 : ab1;
+    const duplicate = ab1.already_applied ? ab1 : ab2;
+    expect(fresh.already_applied).toBe(false);
+    expect(duplicate.already_applied).toBe(true);
+    expect(ab1.applied_count + ab2.applied_count).toBe(2); // indeks 0 (add_node) + 2 (merge_into); indeks 3 (edited_by_user) dilewati
+    expect(ab1.skipped_operations.length + ab2.skipped_operations.length).toBe(1);
+
+    const nodesAfter = await listNodesBySession('user-1', dbCtx.db, 'sess-apply');
+    expect(nodesAfter.map((n) => n.label)).toContain('Indeks B-Tree');
+    expect(nodesAfter.map((n) => n.label)).not.toContain('Tidak Dipilih');
+
+    const sources = await listNodeSourcesBySession('user-1', dbCtx.db, 'sess-apply');
+    expect(sources.some((s) => s.node_id === 'node-a-root' && s.document_id === 'doc-a2')).toBe(
+      true,
+    );
+    expect(await listNodeSourcesBySession('user-2', dbCtx.db, 'sess-apply')).toHaveLength(0);
+
+    // Kembalikan edited_by_user=false lalu buat draf baru untuk diuji reject -> status rejected, apply berikutnya ditolak 409
+    await dbCtx.db
+      .update(nodes)
+      .set({ edited_by_user: false })
+      .where(eq(nodes.id, 'node-a-edited'));
+    const mergeRes2 = await app.request('/api/documents/doc-a2/merge', {
+      method: 'POST',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(mergeRes2.status).toBe(200);
+    const mergeBody2 = (await mergeRes2.json()) as { draft: { id: string } };
+    const rejectRes = await app.request(`/api/merge-drafts/${mergeBody2.draft.id}/reject`, {
+      method: 'POST',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(rejectRes.status).toBe(200);
+
+    const applyRejected = await app.request(`/api/merge-drafts/${mergeBody2.draft.id}/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ selected_indices: [0] }),
+    });
+    expect(applyRejected.status).toBe(409);
   });
 });

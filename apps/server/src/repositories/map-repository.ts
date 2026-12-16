@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AiMapOutput } from '@nodus/shared';
 import { and, eq } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
-import { links, nodes, sessions } from '../db/schema.js';
+import { links, nodeSources, nodes, sessions } from '../db/schema.js';
 import { isSessionOwnedByUser } from './ownership.js';
 
 export type NodeRow = typeof nodes.$inferSelect;
@@ -270,6 +270,20 @@ export async function saveGeneratedMapInTransaction(
         pos_x: 0,
         pos_y: 0,
       });
+
+      await tx
+        .insert(nodeSources)
+        .values({
+          id: randomUUID(),
+          user_id: userId,
+          session_id: input.sessionId,
+          node_id: id,
+          document_id: input.documentId,
+          page: Math.max(1, node.source.page),
+        })
+        .onConflictDoNothing({
+          target: [nodeSources.node_id, nodeSources.document_id],
+        });
     }
 
     for (const link of input.map.links) {
@@ -293,4 +307,19 @@ export async function saveGeneratedMapInTransaction(
       linksCreated: input.map.links.length,
     };
   });
+}
+
+export async function listNodeSourcesBySession(userId: string, db: AppDatabase, sessionId: string) {
+  const rows = await db
+    .select({ source: nodeSources })
+    .from(nodeSources)
+    .innerJoin(sessions, eq(nodeSources.session_id, sessions.id))
+    .where(
+      and(
+        eq(nodeSources.session_id, sessionId),
+        eq(nodeSources.user_id, userId),
+        eq(sessions.user_id, userId),
+      ),
+    );
+  return rows.map((r) => r.source);
 }

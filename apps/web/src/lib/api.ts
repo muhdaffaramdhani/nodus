@@ -1,8 +1,10 @@
 import type {
+  ApplyMergeResponse,
   AttemptResultResponse,
   DocumentFileType,
   DocumentStatus,
   GenerateQuizRequest,
+  MergeDraft,
   PublicQuizQuestion,
   RetryWrongResponse,
   SubmitAttemptResponse,
@@ -205,6 +207,30 @@ export async function getAttemptResult(attemptId: string): Promise<AttemptResult
 
 export async function retryWrongQuestions(attemptId: string): Promise<RetryWrongResponse> {
   return requestJson<RetryWrongResponse>(`/api/attempts/${attemptId}/retry-wrong`, {
+    method: 'POST',
+  });
+}
+
+export async function listPendingMergeDrafts(sessionId: string): Promise<MergeDraft[]> {
+  const data = await requestJson<{ drafts: MergeDraft[] }>(
+    `/api/sessions/${sessionId}/merge-drafts`,
+  );
+  return data.drafts;
+}
+
+export async function applyMergeDraft(
+  draftId: string,
+  selectedIndices: number[],
+): Promise<ApplyMergeResponse> {
+  return requestJson<ApplyMergeResponse>(`/api/merge-drafts/${draftId}/apply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ selected_indices: selectedIndices }),
+  });
+}
+
+export async function rejectMergeDraft(draftId: string): Promise<void> {
+  await requestJson<{ ok: boolean }>(`/api/merge-drafts/${draftId}/reject`, {
     method: 'POST',
   });
 }

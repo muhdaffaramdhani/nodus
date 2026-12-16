@@ -34,6 +34,7 @@ export type ConceptNodeData = {
   searchState?: NodeSearchState;
   quizWrong?: boolean;
   quizDimmed?: boolean;
+  isNew?: boolean;
   onToggleCollapse?: (nodeId: string) => void;
 };
 

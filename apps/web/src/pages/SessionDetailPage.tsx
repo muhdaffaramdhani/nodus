@@ -1,5 +1,6 @@
 import { DEFAULT_MAX_UPLOAD_BYTES } from '@nodus/shared';
-import { ArrowLeft, FileText, Plus, Sparkles } from 'lucide-react';
+import type { ApplyMergeResponse, MergeDraft } from '@nodus/shared';
+import { ArrowLeft, FileText, GitMerge, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DocumentList } from '@/components/documents/DocumentList';
@@ -11,6 +12,7 @@ import type { LayoutInput } from '@/components/map/layout';
 import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/map/node-details';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { MergePreviewDialog } from '@/components/merge/MergePreviewDialog';
 import { QuizSetupDialog } from '@/components/quiz/QuizSetupDialog';
 import { DraftBanner } from '@/components/workspace/DraftBanner';
 import { MobileBottomSheet } from '@/components/workspace/MobileBottomSheet';
@@ -27,6 +29,7 @@ import {
   getSession,
   getSessionMap,
   listDocuments,
+  listPendingMergeDrafts,
   retryWrongQuestions,
   uploadDocument,
   type DocumentItem,
@@ -52,6 +55,20 @@ export function SessionDetailPage() {
   const [quizTargetNodeId, setQuizTargetNodeId] = useState<string | null>(null);
   const [highlightedWrongNodeIds, setHighlightedWrongNodeIds] = useState<string[]>([]);
   const [retryingWrong, setRetryingWrong] = useState(false);
+  const [pendingDrafts, setPendingDrafts] = useState<MergeDraft[]>([]);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const [newNodeIds, setNewNodeIds] = useState<string[]>(() => {
+    if (!sessionId || typeof window === 'undefined') {
+      return [];
+    }
+    try {
+      const raw = window.localStorage.getItem(`nodus:new-nodes:${sessionId}`);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
 
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
@@ -68,10 +85,11 @@ export function SessionDetailPage() {
     setDraftDismissed(false);
 
     try {
-      const [sess, docsRes, mapRes] = await Promise.all([
+      const [sess, docsRes, mapRes, draftsRes] = await Promise.all([
         getSession(requestSessionId),
         listDocuments(requestSessionId),
         getSessionMap(requestSessionId),
+        listPendingMergeDrafts(requestSessionId),
       ]);
       if (activeSessionRef.current !== requestSessionId) {
         return;
@@ -79,6 +97,7 @@ export function SessionDetailPage() {
       setSession(sess);
       setDocuments(docsRes.documents);
       setMaxUploadBytes(docsRes.limits.max_upload_bytes);
+      setPendingDrafts(draftsRes);
       setMapData(mapRes.nodes.length > 0 ? { nodes: mapRes.nodes, links: mapRes.links } : null);
     } catch (err) {
       if (activeSessionRef.current !== requestSessionId) {
@@ -149,10 +168,14 @@ export function SessionDetailPage() {
     }
     const requestSessionId = sessionId;
     try {
-      const mapRes = await getSessionMap(requestSessionId);
+      const [mapRes, draftsRes] = await Promise.all([
+        getSessionMap(requestSessionId),
+        listPendingMergeDrafts(requestSessionId),
+      ]);
       if (activeSessionRef.current !== requestSessionId) {
         return;
       }
+      setPendingDrafts(draftsRes);
       setMapData(mapRes.nodes.length > 0 ? { nodes: mapRes.nodes, links: mapRes.links } : null);
     } catch {
       // Abaikan jika gagal memuat peta otomatis; user tetap bisa muat ulang
@@ -227,7 +250,37 @@ export function SessionDetailPage() {
     setQuizSetupOpen(true);
   }, []);
 
+  const handleClearNewBadges = useCallback(() => {
+    setNewNodeIds([]);
+    if (sessionId && typeof window !== 'undefined') {
+      window.localStorage.removeItem(`nodus:new-nodes:${sessionId}`);
+    }
+  }, [sessionId]);
+
+  const handleMergeApplied = useCallback(
+    (result: ApplyMergeResponse) => {
+      setMergeDialogOpen(false);
+      if (result.created_node_ids.length > 0 && sessionId) {
+        setNewNodeIds((prev) => {
+          const merged = [...new Set([...prev, ...result.created_node_ids])];
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem(`nodus:new-nodes:${sessionId}`, JSON.stringify(merged));
+          }
+          return merged;
+        });
+      }
+      void reloadMapOnly();
+    },
+    [sessionId, reloadMapOnly],
+  );
+
+  const handleMergeRejected = useCallback((draftId: string) => {
+    setMergeDialogOpen(false);
+    setPendingDrafts((prev) => prev.filter((d) => d.id !== draftId));
+  }, []);
+
   const hasMap = Boolean(mapData && mapData.nodes.length > 0);
+  const activeDraft = pendingDrafts[0] ?? null;
 
   return (
     <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
@@ -249,6 +302,17 @@ export function SessionDetailPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {activeDraft ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setMergeDialogOpen(true)}
+            >
+              <GitMerge className="size-4" aria-hidden="true" />
+              <span>Tinjau draf ({activeDraft.operations_json.length})</span>
+            </Button>
+          ) : null}
           {hasMap ? (
             <Button type="button" size="sm" onClick={() => openQuizSetup(null)}>
               <Sparkles className="size-4" aria-hidden="true" />
@@ -311,6 +375,8 @@ export function SessionDetailPage() {
                 onClearHighlight={handleClearHighlight}
                 onRetryWrong={() => void handleRetryWrongFromMap()}
                 retryWrongLoading={retryingWrong}
+                newNodeIds={newNodeIds}
+                onClearNewBadges={handleClearNewBadges}
               />
               {!draftDismissed ? (
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
@@ -395,6 +461,18 @@ export function SessionDetailPage() {
             setQuizSetupOpen(false);
             void navigate(`/sessions/${sessionId}/quiz/${quizId}`);
           }}
+        />
+      ) : null}
+
+      {mapData ? (
+        <MergePreviewDialog
+          open={mergeDialogOpen}
+          onClose={() => setMergeDialogOpen(false)}
+          draft={activeDraft}
+          documentName={activeDraft ? docById.get(activeDraft.document_id)?.file_name : undefined}
+          existingNodes={mapData.nodes}
+          onApplied={handleMergeApplied}
+          onRejected={handleMergeRejected}
         />
       ) : null}
     </div>

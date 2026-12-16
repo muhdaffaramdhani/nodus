@@ -91,6 +91,30 @@ export const nodes = pgTable(
   ],
 );
 
+export const nodeSources = pgTable(
+  'node_sources',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    node_id: text('node_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    document_id: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    page: integer('page').notNull(),
+  },
+  (table) => [
+    index('node_sources_user_id_idx').on(table.user_id),
+    index('node_sources_node_id_idx').on(table.node_id),
+    index('node_sources_document_id_idx').on(table.document_id),
+    uniqueIndex('node_sources_node_doc_uidx').on(table.node_id, table.document_id),
+  ],
+);
+
 export const links = pgTable(
   'links',
   {

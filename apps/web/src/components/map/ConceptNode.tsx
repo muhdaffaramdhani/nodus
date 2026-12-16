@@ -41,6 +41,12 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
         isDimmed && !isMatch && !isQuizWrong && 'opacity-55',
       )}
     >
+      {nodeData.isNew ? (
+        <span className="absolute -top-2.5 right-2.5 flex h-5 items-center justify-center rounded-full border border-[var(--color-status-info-border)] bg-[var(--color-status-info-bg)] px-2 text-[11px] font-semibold text-[var(--color-info-500)] shadow-xs">
+          Baru
+        </span>
+      ) : null}
+
       {!isRoot ? (
         <span
           aria-hidden="true"
@@ -49,6 +55,12 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
             isLevel1 ? 'bg-[var(--color-primary-500)]' : 'bg-info',
           )}
         />
+      ) : null}
+
+      {nodeData.isNew ? (
+        <span className="absolute -top-2.5 right-2.5 flex h-5 items-center justify-center rounded-full border border-[var(--color-status-info-border)] bg-[var(--color-status-info-bg)] px-2 text-[11px] font-semibold text-[var(--color-info-500)] shadow-xs">
+          Baru
+        </span>
       ) : null}
 
       {!isRoot ? (
