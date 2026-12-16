@@ -35,13 +35,14 @@ const STATUS_META: Record<
 export interface DocumentListProps {
   documents: DocumentItem[];
   onDelete: (documentId: string) => Promise<void>;
+  compact?: boolean;
 }
 
-export function DocumentList({ documents, onDelete }: DocumentListProps) {
+export function DocumentList({ documents, onDelete, compact = false }: DocumentListProps) {
   if (documents.length === 0) {
     return (
-      <div className="rounded-lg border border-border bg-surface p-6 text-center text-sm text-muted-foreground">
-        Belum ada dokumen di sesi ini. Unggah dokumen pertama Anda di atas.
+      <div className="rounded-lg border border-border bg-surface p-4 text-center text-xs text-muted-foreground">
+        Belum ada dokumen di sesi ini.
       </div>
     );
   }
@@ -55,15 +56,23 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
         return (
           <li
             key={doc.id}
-            className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-sm"
+            className={cn(
+              'flex flex-col gap-2 rounded-lg border border-border bg-surface shadow-sm',
+              compact ? 'p-3' : 'p-4',
+            )}
           >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-subtle text-muted-foreground">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-subtle text-muted-foreground">
                   <FileText className="size-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-foreground">{doc.file_name}</p>
+                  <p
+                    className="truncate text-sm font-semibold text-foreground"
+                    title={doc.file_name}
+                  >
+                    {doc.file_name}
+                  </p>
                   <p className="text-xs text-muted-foreground uppercase">
                     {doc.file_type}
                     {doc.page_count
@@ -73,29 +82,30 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                    meta.className,
-                  )}
-                >
-                  <StatusIcon
-                    className={cn('size-3.5', doc.status === 'processing' && 'animate-spin')}
-                    aria-hidden="true"
-                  />
-                  {meta.label}
-                </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 shrink-0"
+                aria-label={`Hapus ${doc.file_name}`}
+                onClick={() => void onDelete(doc.id)}
+              >
+                <Trash2 className="size-4 text-muted-foreground hover:text-red-600" />
+              </Button>
+            </div>
 
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Hapus ${doc.file_name}`}
-                  onClick={() => void onDelete(doc.id)}
-                >
-                  <Trash2 className="size-4 text-muted-foreground hover:text-red-600" />
-                </Button>
-              </div>
+            <div className="flex items-center">
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium',
+                  meta.className,
+                )}
+              >
+                <StatusIcon
+                  className={cn('size-3.5', doc.status === 'processing' && 'animate-spin')}
+                  aria-hidden="true"
+                />
+                {meta.label}
+              </span>
             </div>
 
             {doc.status === 'failed' && doc.error_message ? (

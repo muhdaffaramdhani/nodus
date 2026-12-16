@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from './button';
 
 export interface DialogProps {
@@ -11,17 +11,28 @@ export interface DialogProps {
 }
 
 export function Dialog({ open, onClose, title, children, footer }: DialogProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!open) {
       return;
     }
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panelRef.current?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
   }, [open, onClose]);
 
   if (!open) {
@@ -30,14 +41,16 @@ export function Dialog({ open, onClose, title, children, footer }: DialogProps) 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 md:items-center md:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dialog-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[480px] overflow-hidden rounded-lg border border-border bg-surface shadow-md"
+        ref={panelRef}
+        tabIndex={-1}
+        className="max-h-[85vh] w-full max-w-[480px] overflow-y-auto rounded-t-2xl border border-border bg-surface shadow-md focus:outline-none md:rounded-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-16 items-center justify-between border-b border-border px-5">
