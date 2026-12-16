@@ -46,4 +46,46 @@ describe('computeMergeDependencyState', () => {
     expect(state.disabledIndices.size).toBe(0);
     expect(state.effectiveSelectedIndices).toEqual([0, 1, 2, 3]);
   });
+
+  it('menonaktifkan extend_detail pada simpul edited_by_user dan menandai merge_into sebagai sumber saja', () => {
+    const opsWithEdited: MergeOperation[] = [
+      {
+        type: 'add_node',
+        temp_id: 'm1_1',
+        parent_id: 'edited-1',
+        label: 'Anak Simpul Edit',
+        detail: 'Tetap aktif.',
+        source: { page: 1 },
+      },
+      {
+        type: 'add_link',
+        from: 'edited-1',
+        to: 'existing-1',
+        label: 'terkait',
+      },
+      {
+        type: 'extend_detail',
+        node_id: 'edited-1',
+        additional_detail: 'Tidak boleh menimpa.',
+      },
+      {
+        type: 'merge_into',
+        target_node_id: 'edited-1',
+        additional_detail: 'Sumber baru.',
+        source: { page: 2 },
+      },
+    ];
+
+    const state = computeMergeDependencyState(opsWithEdited, new Set([0, 1, 2, 3]), {
+      editedNodeIds: new Set(['edited-1']),
+    });
+
+    expect(state.disabledIndices.has(2)).toBe(true);
+    expect(state.disabledReasons.get(2)).toBe('Simpul sudah diedit — tidak diubah');
+    expect(state.disabledIndices.has(0)).toBe(false);
+    expect(state.disabledIndices.has(1)).toBe(false);
+    expect(state.disabledIndices.has(3)).toBe(false);
+    expect(state.sourceOnlyNotes.get(3)).toBe('hanya mencatat sumber, isi tidak berubah');
+    expect(state.effectiveSelectedIndices).toEqual([0, 1, 3]);
+  });
 });

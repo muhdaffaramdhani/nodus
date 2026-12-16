@@ -4,16 +4,23 @@ export interface MergeDependencyState {
   disabledIndices: ReadonlySet<number>;
   effectiveSelectedIndices: number[];
   disabledReasons: ReadonlyMap<number, string>;
+  sourceOnlyNotes: ReadonlyMap<number, string>;
+}
+
+export interface ComputeMergeDependencyOptions {
+  editedNodeIds?: ReadonlySet<string>;
 }
 
 /**
  * Menghitung operasi mana yang harus dinonaktifkan karena bergantung pada `add_node` (`temp_id`)
- * yang tidak dicentang, sehingga tidak pernah mengirim referensi yatim ke `apply-merge`.
+ * yang tidak dicentang atau karena menargetkan simpul yang sudah diedit pengguna (`edited_by_user`).
  */
 export function computeMergeDependencyState(
   operations: readonly MergeOperation[],
   rawSelected: ReadonlySet<number>,
+  options?: ComputeMergeDependencyOptions,
 ): MergeDependencyState {
+  const editedNodeIds = options?.editedNodeIds;
   const indexByTempId = new Map<string, number>();
   operations.forEach((op, idx) => {
     if (op.type === 'add_node') {
@@ -23,6 +30,16 @@ export function computeMergeDependencyState(
 
   const disabledIndices = new Set<number>();
   const disabledReasons = new Map<number, string>();
+  const sourceOnlyNotes = new Map<number, string>();
+
+  operations.forEach((op, idx) => {
+    if (op.type === 'extend_detail' && editedNodeIds?.has(op.node_id)) {
+      disabledIndices.add(idx);
+      disabledReasons.set(idx, 'Simpul sudah diedit — tidak diubah');
+    } else if (op.type === 'merge_into' && editedNodeIds?.has(op.target_node_id)) {
+      sourceOnlyNotes.set(idx, 'hanya mencatat sumber, isi tidak berubah');
+    }
+  });
 
   // Iterasi berulang sampai stabil untuk menangani rantai add_node bertingkat
   let changed = true;
@@ -70,5 +87,6 @@ export function computeMergeDependencyState(
     disabledIndices,
     effectiveSelectedIndices,
     disabledReasons,
+    sourceOnlyNotes,
   };
 }

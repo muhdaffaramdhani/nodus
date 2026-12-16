@@ -110,4 +110,36 @@ describe('aiMergeOutputSchema & validateMergeOutput (5.2)', () => {
       expect(result.errors.length).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it('allows add_node parented to, add_link touching, and merge_into targeting edited_by_user=true node', () => {
+    const result = validateMergeOutput(
+      {
+        operations: [
+          {
+            type: 'add_node',
+            temp_id: 'm1_child',
+            parent_id: 'node-2',
+            label: 'Sub-konsep di bawah simpul edit',
+            detail: 'Detail anak baru.',
+            source: { page: 2 },
+          },
+          {
+            type: 'add_link',
+            from: 'node-1',
+            to: 'node-2',
+            label: 'terkait dengan',
+          },
+          {
+            type: 'merge_into',
+            target_node_id: 'node-2',
+            additional_detail: 'Catatan tambahan sumber baru.',
+            source: { page: 3 },
+          },
+        ],
+      },
+      existingNodes,
+    );
+
+    expect(result.success).toBe(true);
+  });
 });
