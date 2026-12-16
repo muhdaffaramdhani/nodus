@@ -1040,6 +1040,7 @@ export function SessionDetailPage() {
           open={exportOpen}
           sessionTitle={session?.title ?? 'Peta Konsep Nodus'}
           mapData={mapData}
+          documents={documents}
           onClose={() => setExportOpen(false)}
           onExported={(fmt) => {
             setExportOpen(false);

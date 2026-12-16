@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildExportJson,
+  buildMapMarkdown,
   buildMapSvg,
   computePngExportScale,
+  escapeMarkdownText,
   escapeXmlText,
   sanitizeExportFileName,
   wrapLabelLines,
@@ -94,5 +96,46 @@ describe('map-export utilities', () => {
     expect(sanitizeExportFileName('  Basis Data: Pertemuan #1! ')).toBe('basis-data-pertemuan-1');
     expect(computePngExportScale(800, 600)).toBe(2);
     expect(computePngExportScale(50000, 50000)).toBeNull();
+  });
+
+  it('buildMapMarkdown mengekspor daftar bersarang, meng-escape Markdown, menyertakan sumber/manual, dan bebas data internal', () => {
+    const md = buildMapMarkdown({
+      sessionTitle: 'Sesi #1 *Basis Data*',
+      documents: [{ id: 'doc-1', file_name: 'kuliah.pdf', file_type: 'pdf' }],
+      mapData: {
+        nodes: [
+          {
+            id: 'r1',
+            parent_id: null,
+            label: 'Basis Data',
+            detail: 'Inti materi.',
+            level: 0,
+            source_doc_id: 'doc-1',
+            source_page: 2,
+          },
+          {
+            id: 'c1',
+            parent_id: 'r1',
+            label: 'Indeks [B-Tree] *Cepat*',
+            detail: 'Baris 1\n# Heading palsu',
+            level: 1,
+            source_doc_id: null,
+            source_page: null,
+          },
+        ],
+        links: [{ id: 'l1', from_node: 'r1', to_node: 'c1', label: 'memiliki' }],
+      },
+    });
+
+    expect(md).toContain('# Sesi \\#1 \\*Basis Data\\*');
+    expect(md).toContain('- **Basis Data** — Inti materi. *(Sumber: kuliah.pdf, hlm 2)*');
+    expect(md).toContain(
+      '  - **Indeks \\[B\\-Tree\\] \\*Cepat\\*** — Baris 1 \\# Heading palsu *(Sumber: dibuat manual)*',
+    );
+    expect(md).toContain('## Hubungan Lintas-Cabang');
+    expect(md).not.toContain('user_id');
+    expect(md).not.toContain('session_id');
+    expect(md).not.toContain('doc-1');
+    expect(escapeMarkdownText('`kode` & *teks*')).toBe('\\`kode\\` & \\*teks\\*');
   });
 });
