@@ -1,4 +1,5 @@
 import type { AttemptAnswer, MergeOperation } from '@nodus/shared';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   doublePrecision,
@@ -195,5 +196,8 @@ export const mergeDrafts = pgTable(
   (table) => [
     index('merge_drafts_user_id_idx').on(table.user_id),
     index('merge_drafts_session_id_idx').on(table.session_id),
+    uniqueIndex('merge_drafts_doc_user_pending_uidx')
+      .on(table.document_id, table.user_id)
+      .where(sql`${table.status} = 'pending'`),
   ],
 );

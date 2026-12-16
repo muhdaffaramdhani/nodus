@@ -2,13 +2,17 @@ import { z } from 'zod';
 import { MAX_LABEL_CHARS, nodeDetailSchema, nodeLabelSchema, nodeSourceSchema } from './ai-map.js';
 import { mergeDraftStatusSchema, userIdSchema } from './domain.js';
 
+export const storedNodeSourceSchema = nodeSourceSchema.extend({
+  doc_id: z.string().trim().min(1).optional(),
+});
+
 export const addNodeOperationSchema = z.object({
   type: z.literal('add_node'),
   temp_id: z.string().trim().min(1),
   parent_id: z.string().trim().min(1),
   label: nodeLabelSchema,
   detail: nodeDetailSchema,
-  source: nodeSourceSchema,
+  source: storedNodeSourceSchema,
 });
 
 export const addLinkOperationSchema = z.object({
@@ -22,13 +26,14 @@ export const extendDetailOperationSchema = z.object({
   type: z.literal('extend_detail'),
   node_id: z.string().trim().min(1),
   additional_detail: nodeDetailSchema,
+  source: storedNodeSourceSchema.optional(),
 });
 
 export const mergeIntoOperationSchema = z.object({
   type: z.literal('merge_into'),
   target_node_id: z.string().trim().min(1),
   additional_detail: nodeDetailSchema.optional(),
-  source: nodeSourceSchema,
+  source: storedNodeSourceSchema,
 });
 
 export const mergeOperationSchema = z.discriminatedUnion('type', [
@@ -53,6 +58,14 @@ export const mergeDraftSchema = z.object({
   status: mergeDraftStatusSchema,
 });
 export type MergeDraft = z.infer<typeof mergeDraftSchema>;
+
+export const mergeDocumentResponseSchema = z.object({
+  draft: mergeDraftSchema.nullable(),
+  operations_count: z.number().int().min(0),
+  truncated_add_nodes: z.number().int().min(0).default(0),
+  message: z.string(),
+});
+export type MergeDocumentResponse = z.infer<typeof mergeDocumentResponseSchema>;
 
 export interface ExistingNodeRef {
   id: string;
