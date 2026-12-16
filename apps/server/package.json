@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "eval:models": "tsx src/scripts/eval-models.ts"
+    "eval:models": "tsx src/scripts/eval-models.ts",
+    "verify:live": "tsx src/scripts/verify-live-docs.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
