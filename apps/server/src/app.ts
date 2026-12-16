@@ -7,6 +7,7 @@ import { createLlmService, type LlmService } from './llm/index.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createMergeRouter } from './routes/merge.js';
+import { createNodesRouter } from './routes/nodes.js';
 import { createQuizRouter } from './routes/quiz.js';
 import { createSessionsRouter } from './routes/sessions.js';
 
@@ -67,6 +68,7 @@ export function createApp({
   );
   app.route('/api', createQuizRouter({ db, llm, quota: adapters.quota }));
   app.route('/api', createMergeRouter({ env, db, storage: adapters.storage, llm }));
+  app.route('/api', createNodesRouter({ db }));
 
   app.get('/api/admin/ping', requireAdmin(), (c) => {
     return c.json({ ok: true });

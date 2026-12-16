@@ -10,8 +10,8 @@ export interface RawMapNode {
   label: string;
   detail?: string;
   level: number;
-  source_doc_id?: string;
-  source_page?: number;
+  source_doc_id?: string | null;
+  source_page?: number | null;
   edited_by_user?: boolean;
 }
 
@@ -28,7 +28,7 @@ export type ConceptNodeData = {
   label: string;
   level: number;
   detail?: string;
-  sourcePage?: number;
+  sourcePage?: number | null;
   hasChildren?: boolean;
   isCollapsed?: boolean;
   hiddenDescendantsCount?: number;

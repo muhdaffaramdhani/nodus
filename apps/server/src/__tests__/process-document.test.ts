@@ -85,9 +85,11 @@ describe('process-document pipeline', () => {
     const savedLinks = await listLinksBySession('local', dbCtx.db, 'sess-proc-1');
     expect(savedNodes).toHaveLength(res.nodesCreated);
     expect(savedLinks).toHaveLength(1);
-    expect(savedNodes.every((n) => n.source_page >= 1 && n.source_doc_id === 'doc-txt-1')).toBe(
-      true,
-    );
+    expect(
+      savedNodes.every(
+        (n) => n.source_page !== null && n.source_page >= 1 && n.source_doc_id === 'doc-txt-1',
+      ),
+    ).toBe(true);
   });
 
   it('batches PDF pages with mock renderer and preserves absolute source pages', async () => {

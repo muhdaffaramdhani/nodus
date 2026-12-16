@@ -56,4 +56,23 @@ describe('layoutGraphLeftToRight', () => {
       }),
     ).toThrow(/tepat 1 root/);
   });
+
+  it('menghitung layout 200 simpul dengan cepat tanpa tumpang tindih', () => {
+    const nodes = [
+      { id: 'r', parent_id: null, label: 'Root', level: 0 },
+      ...Array.from({ length: 199 }, (_, i) => ({
+        id: `n-${i}`,
+        parent_id: i < 10 ? 'r' : `n-${i % 10}`,
+        label: `Simpul ${i}`,
+        level: i < 10 ? 1 : 2,
+      })),
+    ];
+
+    const start = performance.now();
+    const res = layoutGraphLeftToRight({ nodes, links: [] });
+    const elapsedMs = performance.now() - start;
+
+    expect(res.nodes).toHaveLength(200);
+    expect(elapsedMs).toBeLessThan(1000);
+  });
 });

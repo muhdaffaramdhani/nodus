@@ -1,8 +1,11 @@
 import type {
   ApplyMergeResponse,
   AttemptResultResponse,
+  CreateNodeRequest,
   DeleteDocumentPreviewResponse,
   DeleteDocumentResponse,
+  DeleteNodePreviewResponse,
+  DeleteNodeResponse,
   DocumentFileType,
   DocumentStatus,
   GenerateQuizRequest,
@@ -10,6 +13,7 @@ import type {
   PublicQuizQuestion,
   RetryWrongResponse,
   SubmitAttemptResponse,
+  UpdateNodeRequest,
 } from '@nodus/shared';
 
 export interface SessionItem {
@@ -124,6 +128,35 @@ export async function deleteDocument(documentId: string): Promise<DeleteDocument
   });
 }
 
+export async function createManualNode(
+  sessionId: string,
+  payload: CreateNodeRequest,
+): Promise<MapNodeItem> {
+  const body = await requestJson<{ node: MapNodeItem }>(`/api/sessions/${sessionId}/nodes`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return body.node;
+}
+
+export async function updateNode(nodeId: string, payload: UpdateNodeRequest): Promise<MapNodeItem> {
+  const body = await requestJson<{ node: MapNodeItem }>(`/api/nodes/${nodeId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return body.node;
+}
+
+export async function getDeleteNodePreview(nodeId: string): Promise<DeleteNodePreviewResponse> {
+  return requestJson<DeleteNodePreviewResponse>(`/api/nodes/${nodeId}/delete-preview`);
+}
+
+export async function deleteNode(nodeId: string): Promise<DeleteNodeResponse> {
+  return requestJson<DeleteNodeResponse>(`/api/nodes/${nodeId}`, {
+    method: 'DELETE',
+  });
+}
+
 export interface MapNodeItem {
   id: string;
   session_id: string;
@@ -131,8 +164,8 @@ export interface MapNodeItem {
   label: string;
   detail: string;
   level: number;
-  source_doc_id: string;
-  source_page: number;
+  source_doc_id: string | null;
+  source_page: number | null;
   edited_by_user: boolean;
 }
 

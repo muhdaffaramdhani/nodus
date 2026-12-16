@@ -115,7 +115,7 @@ export function computeRevealUpdate(
 /** Memformat label sumber dokumen dan halaman/slide sesuai jenis berkas. */
 export function formatSourceCitation(
   doc: SourceDocumentInfo | undefined,
-  sourcePage: number | undefined,
+  sourcePage: number | null | undefined,
 ): string {
   const hasPage = typeof sourcePage === 'number' && sourcePage > 0;
 
