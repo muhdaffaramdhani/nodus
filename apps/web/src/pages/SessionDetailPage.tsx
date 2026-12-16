@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_UPLOAD_BYTES } from '@nodus/shared';
-import { ArrowLeft } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, FileText, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
@@ -9,6 +9,17 @@ import { MapCanvas } from '@/components/map/MapCanvas';
 import { NodePanel } from '@/components/map/NodePanel';
 import type { LayoutInput } from '@/components/map/layout';
 import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/map/node-details';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { DraftBanner } from '@/components/workspace/DraftBanner';
+import { MobileBottomSheet } from '@/components/workspace/MobileBottomSheet';
+import {
+  OfflineBanner,
+  WorkspaceEmptyState,
+  WorkspaceErrorState,
+  WorkspaceLoadingState,
+} from '@/components/workspace/WorkspaceStates';
+import { useSessionPolling } from '@/hooks/useSessionPolling';
 import {
   deleteDocument,
   getSession,
@@ -28,35 +39,46 @@ export function SessionDetailPage() {
   const [maxUploadBytes, setMaxUploadBytes] = useState(DEFAULT_MAX_UPLOAD_BYTES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [docsSheetOpen, setDocsSheetOpen] = useState(false);
+  const [draftDismissed, setDraftDismissed] = useState(false);
+
+  const activeSessionRef = useRef(sessionId);
+  activeSessionRef.current = sessionId;
 
   const loadData = useCallback(async () => {
     if (!sessionId) {
       return;
     }
+    const requestSessionId = sessionId;
     setLoading(true);
     setError(null);
+    setSelectedNodeId(null);
+    setMapData(null);
+    setDraftDismissed(false);
+
     try {
       const [sess, docsRes, mapRes] = await Promise.all([
-        getSession(sessionId),
-        listDocuments(sessionId),
-        getSessionMap(sessionId),
+        getSession(requestSessionId),
+        listDocuments(requestSessionId),
+        getSessionMap(requestSessionId),
       ]);
+      if (activeSessionRef.current !== requestSessionId) {
+        return;
+      }
       setSession(sess);
       setDocuments(docsRes.documents);
       setMaxUploadBytes(docsRes.limits.max_upload_bytes);
-      if (mapRes.nodes.length > 0) {
-        setMapData({
-          nodes: mapRes.nodes,
-          links: mapRes.links,
-        });
-      } else {
-        setMapData(null);
-        setSelectedNodeId(null);
-      }
+      setMapData(mapRes.nodes.length > 0 ? { nodes: mapRes.nodes, links: mapRes.links } : null);
     } catch (err) {
+      if (activeSessionRef.current !== requestSessionId) {
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Gagal memuat sesi.');
     } finally {
-      setLoading(false);
+      if (activeSessionRef.current === requestSessionId) {
+        setLoading(false);
+      }
     }
   }, [sessionId]);
 
@@ -64,12 +86,44 @@ export function SessionDetailPage() {
     void loadData();
   }, [loadData]);
 
+  const reloadMapOnly = useCallback(async () => {
+    if (!sessionId) {
+      return;
+    }
+    const requestSessionId = sessionId;
+    try {
+      const mapRes = await getSessionMap(requestSessionId);
+      if (activeSessionRef.current !== requestSessionId) {
+        return;
+      }
+      setMapData(mapRes.nodes.length > 0 ? { nodes: mapRes.nodes, links: mapRes.links } : null);
+    } catch {
+      // Abaikan jika gagal memuat peta otomatis; user tetap bisa muat ulang
+    }
+  }, [sessionId]);
+
+  const fetchDocumentsOnly = useCallback(async (sid: string) => {
+    const res = await listDocuments(sid);
+    return res.documents;
+  }, []);
+
+  const { isOffline } = useSessionPolling({
+    sessionId,
+    documents,
+    fetchDocuments: fetchDocumentsOnly,
+    onDocumentsUpdated: setDocuments,
+    onReadyToLoadMap: () => {
+      void reloadMapOnly();
+    },
+  });
+
   const handleUpload = async (file: File) => {
     if (!sessionId) {
       return;
     }
     const created = await uploadDocument(sessionId, file);
     setDocuments((prev) => [...prev, created]);
+    setUploadOpen(false);
   };
 
   const handleDelete = async (documentId: string) => {
@@ -111,78 +165,148 @@ export function SessionDetailPage() {
     ? docById.get(selectedNode.source_doc_id)
     : undefined;
 
+  const hasMap = Boolean(mapData && mapData.nodes.length > 0);
+
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
       <AppHeader />
 
-      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-6 px-4 py-8 sm:px-8">
-        <div>
+      <div className="bg-surface border-border flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             to="/sessions"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1.5 text-sm font-medium"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Kembali ke Daftar Sesi
+            <span className="hidden sm:inline">Daftar Sesi</span>
           </Link>
+          <span className="bg-border hidden h-4 w-px sm:inline-block" aria-hidden="true" />
+          <h1 className="font-display text-foreground truncate text-base font-semibold sm:text-lg">
+            {session?.title ?? 'Ruang Kerja Belajar'}
+          </h1>
         </div>
 
-        {loading ? (
-          <div className="h-40 animate-pulse rounded-lg border border-border bg-surface" />
-        ) : error ? (
-          <div className="rounded-lg border border-border bg-surface p-6 text-sm text-red-600">
-            {error}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="shrink-0 md:hidden"
+          onClick={() => setDocsSheetOpen(true)}
+        >
+          <FileText className="size-4" aria-hidden="true" />
+          <span>Dokumen ({documents.length})</span>
+        </Button>
+      </div>
+
+      {isOffline ? <OfflineBanner /> : null}
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <aside
+          aria-label="Sidebar dokumen sesi"
+          className="bg-surface border-border hidden w-[280px] shrink-0 flex-col gap-3 border-r p-4 md:flex"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-muted-foreground text-[11px] font-semibold tracking-[0.44px] uppercase">
+              DOKUMEN ({documents.length})
+            </h2>
           </div>
-        ) : (
-          <>
-            <header className="space-y-1">
-              <h1 className="font-display text-2xl font-bold text-foreground">
-                {session?.title ?? 'Sesi Belajar'}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Unggah dokumen materi untuk diproses menjadi peta konsep.
-              </p>
-            </header>
 
-            <UploadZone maxBytes={maxUploadBytes} onUpload={handleUpload} />
+          <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+            <DocumentList documents={documents} onDelete={handleDelete} compact />
+          </div>
 
-            <section className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-foreground">
-                Daftar Dokumen ({documents.length})
-              </h2>
-              <DocumentList documents={documents} onDelete={handleDelete} />
-            </section>
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full shrink-0"
+            onClick={() => setUploadOpen(true)}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Tambah dokumen</span>
+          </Button>
+        </aside>
 
-            {mapData && mapData.nodes.length > 0 ? (
-              <section className="space-y-3" aria-label="Peta Konsep Sesi">
-                <h2 className="font-display text-lg font-semibold text-foreground">
-                  Peta Konsep ({mapData.nodes.length} simpul)
-                </h2>
-                {/* Tinggi kontainer bersifat sementara menjelang layout Workspace penuh di Task 1.9 */}
-                <div className="flex h-[640px] flex-col overflow-hidden rounded-lg border border-border bg-surface md:flex-row">
-                  <div className="min-h-0 flex-1">
-                    <MapCanvas
-                      data={mapData}
-                      selectedNodeId={selectedNodeId}
-                      onSelectNode={setSelectedNodeId}
-                    />
+        <main className="relative min-w-0 flex-1 overflow-hidden">
+          {loading ? (
+            <WorkspaceLoadingState />
+          ) : error ? (
+            <WorkspaceErrorState message={error} onRetry={() => void loadData()} />
+          ) : hasMap && mapData ? (
+            <>
+              <MapCanvas
+                data={mapData}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={setSelectedNodeId}
+              />
+              {!draftDismissed ? (
+                <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
+                  <div className="pointer-events-auto w-full max-w-[776px]">
+                    <DraftBanner onDismiss={() => setDraftDismissed(true)} />
                   </div>
-                  {selectedNode ? (
-                    <NodePanel
-                      node={selectedNode}
-                      ancestors={ancestors}
-                      childrenNodes={childrenNodes}
-                      relatedNodes={relatedNodes}
-                      sourceDocument={sourceDocument}
-                      onSelectNode={(id) => setSelectedNodeId(id)}
-                      onClose={() => setSelectedNodeId(null)}
-                    />
-                  ) : null}
                 </div>
-              </section>
-            ) : null}
-          </>
-        )}
-      </main>
+              ) : null}
+            </>
+          ) : (
+            <WorkspaceEmptyState documents={documents} onOpenUpload={() => setUploadOpen(true)} />
+          )}
+        </main>
+
+        {selectedNode ? (
+          <div className="hidden h-full shrink-0 md:block">
+            <NodePanel
+              node={selectedNode}
+              ancestors={ancestors}
+              childrenNodes={childrenNodes}
+              relatedNodes={relatedNodes}
+              sourceDocument={sourceDocument}
+              onSelectNode={(id) => setSelectedNodeId(id)}
+              onClose={() => setSelectedNodeId(null)}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      {/* Bottom sheet mobile untuk detail simpul */}
+      <MobileBottomSheet open={Boolean(selectedNode)} onClose={() => setSelectedNodeId(null)}>
+        {selectedNode ? (
+          <NodePanel
+            node={selectedNode}
+            ancestors={ancestors}
+            childrenNodes={childrenNodes}
+            relatedNodes={relatedNodes}
+            sourceDocument={sourceDocument}
+            onSelectNode={(id) => setSelectedNodeId(id)}
+            onClose={() => setSelectedNodeId(null)}
+          />
+        ) : null}
+      </MobileBottomSheet>
+
+      {/* Bottom sheet mobile untuk daftar dokumen */}
+      <MobileBottomSheet
+        open={docsSheetOpen}
+        onClose={() => setDocsSheetOpen(false)}
+        title={`Dokumen (${documents.length})`}
+      >
+        <div className="flex flex-col gap-3 p-4">
+          <DocumentList documents={documents} onDelete={handleDelete} compact />
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => {
+              setDocsSheetOpen(false);
+              setUploadOpen(true);
+            }}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Tambah dokumen</span>
+          </Button>
+        </div>
+      </MobileBottomSheet>
+
+      <Dialog open={uploadOpen} onClose={() => setUploadOpen(false)} title="Unggah Dokumen Materi">
+        <UploadZone maxBytes={maxUploadBytes} onUpload={handleUpload} />
+      </Dialog>
     </div>
   );
 }
