@@ -32,6 +32,8 @@ export type ConceptNodeData = {
   isCollapsed?: boolean;
   hiddenDescendantsCount?: number;
   searchState?: NodeSearchState;
+  quizWrong?: boolean;
+  quizDimmed?: boolean;
   onToggleCollapse?: (nodeId: string) => void;
 };
 

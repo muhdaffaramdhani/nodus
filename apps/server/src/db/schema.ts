@@ -164,6 +164,7 @@ export const quizzes = pgTable(
     session_id: text('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
+    source_attempt_id: text('source_attempt_id'),
     question_ids: jsonb('question_ids').$type<string[]>().notNull(),
     requested_count: integer('requested_count').notNull(),
     answers: jsonb('answers').$type<AttemptAnswer[]>().notNull().default([]),
@@ -173,6 +174,7 @@ export const quizzes = pgTable(
   (table) => [
     index('quizzes_user_id_idx').on(table.user_id),
     index('quizzes_session_id_idx').on(table.session_id),
+    uniqueIndex('quizzes_source_attempt_user_uidx').on(table.source_attempt_id, table.user_id),
   ],
 );
 

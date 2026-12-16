@@ -33,6 +33,11 @@
   --color-status-warning-border: #fedf89;
   --color-status-warning-solid: #dc6803;
 
+  --color-status-danger-fg: #b42318;
+  --color-status-danger-bg: #fef3f2;
+  --color-status-danger-border: #fecdca;
+  --color-status-danger-solid: #d92d20;
+
   --color-success-500: #12b76a;
   --color-info-500: #2e90fa;
 

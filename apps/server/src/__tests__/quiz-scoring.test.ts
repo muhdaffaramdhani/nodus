@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scoreQuizAttempt } from '../services/quiz-scoring.js';
+import { collectWrongQuestionIds, scoreQuizAttempt } from '../services/quiz-scoring.js';
 
 describe('scoreQuizAttempt', () => {
   it('menghitung skor 100 saat semua jawaban benar', () => {
@@ -70,5 +70,15 @@ describe('scoreQuizAttempt', () => {
       total_count: 3,
       wrong_node_ids: ['n2'],
     });
+  });
+
+  it('mengumpulkan question_id salah secara unik dan mengabaikan yang benar', () => {
+    const wrongIds = collectWrongQuestionIds([
+      { question_id: 'q1', node_id: 'n1', selected_answer: 'A', is_correct: true },
+      { question_id: 'q2', node_id: 'n2', selected_answer: 'B', is_correct: false },
+      { question_id: 'q2', node_id: 'n2', selected_answer: 'B', is_correct: false },
+      { question_id: 'q3', node_id: 'n3', selected_answer: 'C', is_correct: false },
+    ]);
+    expect(wrongIds).toEqual(['q2', 'q3']);
   });
 });
