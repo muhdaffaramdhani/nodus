@@ -13,6 +13,7 @@ import {
   FileText,
   GitMerge,
   History,
+  Layers,
   Pencil,
   Plus,
   Sparkles,
@@ -36,6 +37,7 @@ import type { LayoutInput } from '@/components/map/layout';
 import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/map/node-details';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { FlashcardDialog } from '@/components/flashcards/FlashcardDialog';
 import { MergePreviewDialog } from '@/components/merge/MergePreviewDialog';
 import { QuizHistoryDialog } from '@/components/quiz/QuizHistoryDialog';
 import { QuizSetupDialog } from '@/components/quiz/QuizSetupDialog';
@@ -92,6 +94,7 @@ export function SessionDetailPage() {
   const [draftDismissed, setDraftDismissed] = useState(false);
   const [quizSetupOpen, setQuizSetupOpen] = useState(false);
   const [quizHistoryOpen, setQuizHistoryOpen] = useState(false);
+  const [flashcardsOpen, setFlashcardsOpen] = useState(false);
   const [quizTargetNodeId, setQuizTargetNodeId] = useState<string | null>(null);
   const [highlightedWrongNodeIds, setHighlightedWrongNodeIds] = useState<string[]>([]);
   const [retryingWrong, setRetryingWrong] = useState(false);
@@ -737,6 +740,15 @@ export function SessionDetailPage() {
                 type="button"
                 variant="secondary"
                 size="sm"
+                onClick={() => setFlashcardsOpen(true)}
+              >
+                <Layers className="size-4" aria-hidden="true" />
+                <span>Flashcard</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setExportOpen(true)}
               >
                 <Download className="size-4" aria-hidden="true" />
@@ -987,6 +999,15 @@ export function SessionDetailPage() {
           open={quizHistoryOpen}
           onClose={() => setQuizHistoryOpen(false)}
           sessionId={sessionId}
+        />
+      ) : null}
+
+      {sessionId && mapData ? (
+        <FlashcardDialog
+          open={flashcardsOpen}
+          onClose={() => setFlashcardsOpen(false)}
+          nodes={mapData.nodes}
+          selectedNodeId={selectedNodeId}
         />
       ) : null}
 
