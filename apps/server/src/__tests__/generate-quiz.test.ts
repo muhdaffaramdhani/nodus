@@ -1,0 +1,334 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LocalQuotaPolicy, LocalStorageProvider, type AuthProvider } from '../adapters/index.js';
+import { createApp } from '../app.js';
+import { parseEnv } from '../config/env.js';
+import { createDatabase, type DatabaseContext } from '../db/index.js';
+import { usageLog } from '../db/schema.js';
+import { LlmService } from '../llm/client.js';
+import type { LlmCompletionRequest, LlmProvider } from '../llm/types.js';
+import {
+  createDocument,
+  createNode,
+  createQuestion,
+  createSession,
+  listQuestionsBySession,
+} from '../repositories/index.js';
+
+describe('generate-quiz endpoint & service', () => {
+  const localEnv = parseEnv({ APP_MODE: 'local' });
+  let dbCtx: DatabaseContext;
+  let tempDir: string;
+
+  beforeAll(async () => {
+    dbCtx = await createDatabase(localEnv, { pgliteDataDir: ':memory:' });
+    tempDir = await mkdtemp(path.join(os.tmpdir(), 'nodus-quiz-'));
+  });
+
+  afterAll(async () => {
+    await dbCtx.close();
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
+  function makeTestApp(provider: LlmProvider) {
+    const auth: AuthProvider = {
+      async authenticate(req) {
+        const userId = req.headers.get('x-test-user') ?? 'user-1';
+        return { userId, role: 'user' };
+      },
+    };
+
+    const llm = new LlmService(provider, localEnv);
+
+    return createApp({
+      env: localEnv,
+      db: dbCtx,
+      adapters: {
+        auth,
+        storage: new LocalStorageProvider(tempDir),
+        quota: new LocalQuotaPolicy(),
+      },
+      llm,
+    });
+  }
+
+  it('menyembunyikan answer_key/explanation dari respons, menyimpan lengkap ke DB, dan mencatat usage_log', async () => {
+    await createSession('user-1', dbCtx.db, { id: 'sess-q1', title: 'Basis Data' });
+    await createDocument('user-1', dbCtx.db, {
+      id: 'doc-q1',
+      session_id: 'sess-q1',
+      file_name: 'db.pdf',
+      file_type: 'pdf',
+      order_no: 1,
+      page_count: 5,
+      storage_path: 'sess-q1/db.pdf',
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-r1',
+      session_id: 'sess-q1',
+      parent_id: null,
+      label: 'Basis Data',
+      detail: 'Sistem penyimpanan data terstruktur.',
+      level: 0,
+      source_doc_id: 'doc-q1',
+      source_page: 1,
+    });
+
+    const provider: LlmProvider = {
+      async generate(req: LlmCompletionRequest) {
+        expect(req.temperature).toBeGreaterThanOrEqual(0.7);
+        expect(req.temperature).toBeLessThanOrEqual(0.9);
+        return {
+          text: JSON.stringify({
+            questions: [
+              {
+                node_id: 'node-r1',
+                type: 'mcq',
+                question: 'Apa fungsi utama basis data?',
+                options: ['Menyimpan data terstruktur', 'Menghapus file', 'Menggambar', 'Mencetak'],
+                answer_key: 'Menyimpan data terstruktur',
+                explanation: 'Sesuai materi simpul Basis Data.',
+                difficulty: 'easy',
+              },
+              {
+                node_id: 'node-r1',
+                type: 'tf',
+                question: 'Basis data menyimpan data secara terstruktur.',
+                answer_key: 'true',
+                explanation: 'Benar menurut materi.',
+                difficulty: 'easy',
+              },
+              {
+                // Soal ekstra harus dipotong sesuai count=2
+                node_id: 'node-r1',
+                type: 'tf',
+                question: 'Soal berlebih yang harus dipotong.',
+                answer_key: 'false',
+                explanation: 'Tidak perlu.',
+                difficulty: 'hard',
+              },
+            ],
+          }),
+          tokens_in: 150,
+          tokens_out: 220,
+          model: 'mock-quiz',
+        };
+      },
+    };
+
+    const app = makeTestApp(provider);
+    const res = await app.request('/api/sessions/sess-q1/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ scope: 'all', count: 2 }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      requested_count: number;
+      generated_count: number;
+      questions: Array<Record<string, unknown>>;
+    };
+
+    expect(body.requested_count).toBe(2);
+    expect(body.generated_count).toBe(2);
+    expect(body.questions).toHaveLength(2);
+    for (const q of body.questions) {
+      expect(q).not.toHaveProperty('answer_key');
+      expect(q).not.toHaveProperty('explanation');
+    }
+
+    const stored = await listQuestionsBySession('user-1', dbCtx.db, 'sess-q1');
+    expect(stored).toHaveLength(2);
+    expect(stored[0]?.answer_key).toBeTruthy();
+    expect(stored[0]?.explanation).toBeTruthy();
+
+    const logs = await dbCtx.db.select().from(usageLog);
+    expect(logs.some((l) => l.action === 'quiz' && l.tokens_in === 150)).toBe(true);
+
+    // User lain ditolak dengan 404
+    const otherRes = await app.request('/api/sessions/sess-q1/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-2' },
+      body: JSON.stringify({ scope: 'all', count: 2 }),
+    });
+    expect(otherRes.status).toBe(404);
+  });
+
+  it('melakukan retry per item untuk soal duplikat/out-of-scope dan menolak subtree invalid', async () => {
+    await createSession('user-1', dbCtx.db, { id: 'sess-q2', title: 'Algoritma' });
+    await createDocument('user-1', dbCtx.db, {
+      id: 'doc-q2',
+      session_id: 'sess-q2',
+      file_name: 'algo.pdf',
+      file_type: 'pdf',
+      order_no: 1,
+      page_count: 5,
+      storage_path: 'sess-q2/algo.pdf',
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'n-root',
+      session_id: 'sess-q2',
+      parent_id: null,
+      label: 'Algoritma',
+      detail: 'Langkah sistematis.',
+      level: 0,
+      source_doc_id: 'doc-q2',
+      source_page: 1,
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'n-sub',
+      session_id: 'sess-q2',
+      parent_id: 'n-root',
+      label: 'Sorting',
+      detail: 'Mengurutkan elemen.',
+      level: 1,
+      source_doc_id: 'doc-q2',
+      source_page: 2,
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'n-other',
+      session_id: 'sess-q2',
+      parent_id: 'n-root',
+      label: 'Searching',
+      detail: 'Mencari elemen.',
+      level: 1,
+      source_doc_id: 'doc-q2',
+      source_page: 3,
+    });
+
+    await createQuestion('user-1', dbCtx.db, {
+      id: 'old-q1',
+      session_id: 'sess-q2',
+      node_id: 'n-sub',
+      type: 'tf',
+      question: 'Sorting mengurutkan elemen.',
+      options: ['true', 'false'],
+      answer_key: 'true',
+      explanation: 'Sudah ada.',
+      difficulty: 'easy',
+    });
+
+    const generateSpy = vi.fn(async (req: LlmCompletionRequest) => {
+      const callIdx = generateSpy.mock.calls.length;
+      if (callIdx === 1) {
+        // Pastikan daftar pertanyaan lama dikirim di prompt
+        const userText = String(req.messages[1]?.content ?? '');
+        expect(userText).toContain('Sorting mengurutkan elemen.');
+        return {
+          text: JSON.stringify({
+            questions: [
+              // Item 1: duplikat dengan soal lama -> ditolak
+              {
+                node_id: 'n-sub',
+                type: 'tf',
+                question: 'Sorting mengurutkan elemen!',
+                answer_key: 'true',
+                explanation: 'Duplikat.',
+                difficulty: 'easy',
+              },
+              // Item 2: node_id di luar subtree n-sub -> ditolak
+              {
+                node_id: 'n-other',
+                type: 'tf',
+                question: 'Searching mencari elemen.',
+                answer_key: 'true',
+                explanation: 'Salah scope.',
+                difficulty: 'easy',
+              },
+              // Item 3: valid
+              {
+                node_id: 'n-sub',
+                type: 'tf',
+                question: 'Merge sort termasuk algoritma pengurutan.',
+                answer_key: 'true',
+                explanation: 'Sesuai materi.',
+                difficulty: 'medium',
+              },
+            ],
+          }),
+          tokens_in: 100,
+          tokens_out: 120,
+          model: 'mock-quiz',
+        };
+      }
+
+      // Retry kedua: hanya diminta 1 soal sisa
+      const userText = String(req.messages[1]?.content ?? '');
+      expect(userText).toContain('Buat 1 soal baru');
+      return {
+        text: JSON.stringify({
+          questions: [
+            {
+              node_id: 'n-sub',
+              type: 'tf',
+              question: 'Quick sort juga digunakan untuk mengurutkan elemen.',
+              answer_key: 'true',
+              explanation: 'Sesuai materi Sorting.',
+              difficulty: 'medium',
+            },
+          ],
+        }),
+        tokens_in: 80,
+        tokens_out: 90,
+        model: 'mock-quiz',
+      };
+    });
+
+    const app = makeTestApp({ generate: generateSpy });
+    const res = await app.request('/api/sessions/sess-q2/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ scope: 'subtree', root_node_id: 'n-sub', count: 2 }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      requested_count: number;
+      generated_count: number;
+      questions: Array<{ node_id: string; question: string }>;
+    };
+    expect(generateSpy).toHaveBeenCalledTimes(2);
+    expect(body.generated_count).toBe(2);
+    expect(body.questions.every((q) => q.node_id === 'n-sub')).toBe(true);
+  });
+
+  it('mengembalikan 502 dan tidak menyimpan kuis jika 0 soal valid setelah retry', async () => {
+    const provider: LlmProvider = {
+      async generate() {
+        return {
+          text: JSON.stringify({
+            questions: [
+              {
+                node_id: 'node-tidak-ada',
+                type: 'tf',
+                question: 'Tidak valid.',
+                answer_key: 'true',
+                explanation: 'Invalid.',
+                difficulty: 'easy',
+              },
+            ],
+          }),
+          tokens_in: 50,
+          tokens_out: 50,
+          model: 'mock-quiz',
+        };
+      },
+    };
+
+    const app = makeTestApp(provider);
+    const before = await listQuestionsBySession('user-1', dbCtx.db, 'sess-q1');
+
+    const res = await app.request('/api/sessions/sess-q1/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ scope: 'all', count: 1 }),
+    });
+
+    expect(res.status).toBe(502);
+    const after = await listQuestionsBySession('user-1', dbCtx.db, 'sess-q1');
+    expect(after).toHaveLength(before.length);
+  });
+});

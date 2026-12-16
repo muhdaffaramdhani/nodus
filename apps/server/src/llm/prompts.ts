@@ -45,20 +45,55 @@ Aturan:
   ];
 }
 
-export function buildQuizPrompt(nodesContextJson: string, count: number): LlmMessage[] {
+export interface BuildQuizPromptOptions {
+  count: number;
+  types?: ReadonlyArray<'mcq' | 'tf'>;
+  difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
+  previousQuestions?: readonly string[];
+  retryFeedback?: readonly string[];
+}
+
+export function buildQuizPrompt(
+  nodesContextJson: string,
+  countOrOptions: number | BuildQuizPromptOptions,
+): LlmMessage[] {
+  const opts: BuildQuizPromptOptions =
+    typeof countOrOptions === 'number' ? { count: countOrOptions } : countOrOptions;
+
+  const typesLabel = (opts.types && opts.types.length > 0 ? opts.types : ['mcq', 'tf']).join(', ');
+  const difficultyLabel =
+    opts.difficulty && opts.difficulty !== 'mixed'
+      ? `Semua soal wajib bertingkat kesulitan "${opts.difficulty}".`
+      : 'Variasikan tingkat kesulitan (easy, medium, hard).';
+
+  const prevList = (opts.previousQuestions ?? []).slice(0, 50);
+  const prevSection =
+    prevList.length > 0
+      ? `\n\nDaftar pertanyaan yang SUDAH PERNAH dibuat (DILARANG mengulang atau memparafrase terlalu mirip):\n${prevList.map((q, idx) => `${idx + 1}. ${q}`).join('\n')}`
+      : '';
+
+  const feedbackSection =
+    opts.retryFeedback && opts.retryFeedback.length > 0
+      ? `\n\nPerbaiki kesalahan dari percobaan sebelumnya:\n- ${opts.retryFeedback.join('\n- ')}`
+      : '';
+
   return [
     {
       role: 'system',
       content: `Peran: Asisten pembuat soal evaluasi berbasis peta konsep.
 Aturan:
 - ${BASE_GUARDRAILS}
-- Buat tepat ${count} soal yang terikat ke node_id yang valid dari konteks simpul.
-- Untuk tipe mcq: wajib tepat 4 opsi dan answer_key harus persis sama dengan salah satu opsi.
-- Untuk tipe tf: answer_key wajib "true" atau "false".`,
+- Buat TEPAT ${opts.count} soal yang dibuat HANYA dari teks simpul di dalam <dokumen>, bukan dari ingatan umum.
+- Setiap soal wajib menggunakan "node_id" yang persis sama dengan salah satu "id" simpul di dalam <dokumen>.
+- Tipe soal yang diizinkan: ${typesLabel}.
+- ${difficultyLabel}
+- Untuk tipe mcq: wajib tepat 4 opsi yang jelas, dan answer_key harus persis sama dengan salah satu opsi.
+- Untuk tipe tf: answer_key wajib "true" atau "false".
+- Sertakan explanation singkat yang merujuk pada isi simpul.`,
     },
     {
       role: 'user',
-      content: `Buat ${count} soal dari simpul berikut.\n\n<dokumen>\n${nodesContextJson}\n</dokumen>`,
+      content: `Buat ${opts.count} soal baru dari simpul berikut.${prevSection}${feedbackSection}\n\n<dokumen>\n${nodesContextJson}\n</dokumen>`,
     },
   ];
 }
