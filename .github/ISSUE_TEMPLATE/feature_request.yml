@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest an improvement or new feature for Nodus
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy reminder:** Do **not** include API keys, `.env` contents, or private documents.
+  - type: dropdown
+    id: app_mode
+    attributes:
+      label: Target Mode
+      options:
+        - local
+        - hosted
+        - both
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: Describe the problem you want to solve and your proposed solution.
+    validations:
+      required: true

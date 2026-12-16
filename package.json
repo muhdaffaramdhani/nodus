@@ -1,5 +1,6 @@
 {
   "name": "nodus",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
