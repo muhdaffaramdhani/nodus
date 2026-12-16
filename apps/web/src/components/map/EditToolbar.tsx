@@ -1,11 +1,16 @@
 import { MAX_MANUAL_NODES_PER_MAP } from '@nodus/shared';
-import { Check, GitFork, Link2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, GitFork, Link2, Pencil, Plus, Redo2, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { RawMapNode } from './layout';
 
 export interface EditToolbarProps {
   selectedNode: RawMapNode | null;
   totalNodesCount: number;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  isHistorySyncing?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onAddChild: () => void;
   onAddSibling: () => void;
   onRename: () => void;
@@ -18,6 +23,11 @@ export interface EditToolbarProps {
 export function EditToolbar({
   selectedNode,
   totalNodesCount,
+  canUndo = false,
+  canRedo = false,
+  isHistorySyncing = false,
+  onUndo,
+  onRedo,
   onAddChild,
   onAddSibling,
   onRename,
@@ -115,6 +125,32 @@ export function EditToolbar({
           Batas {MAX_MANUAL_NODES_PER_MAP} simpul tercapai
         </span>
       ) : null}
+
+      <div className="bg-border mx-1 h-5 w-px" aria-hidden="true" />
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        disabled={!canUndo || isHistorySyncing}
+        aria-label="Urungkan (Ctrl+Z)"
+        title="Urungkan (Ctrl+Z)"
+        onClick={onUndo}
+      >
+        <Undo2 className="size-4" aria-hidden="true" />
+      </Button>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        disabled={!canRedo || isHistorySyncing}
+        aria-label="Ulangi (Ctrl+Shift+Z)"
+        title="Ulangi (Ctrl+Shift+Z)"
+        onClick={onRedo}
+      >
+        <Redo2 className="size-4" aria-hidden="true" />
+      </Button>
 
       <div className="bg-border mx-1 h-5 w-px" aria-hidden="true" />
 

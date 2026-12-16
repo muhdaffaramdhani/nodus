@@ -1,4 +1,4 @@
-import type { AttemptAnswer, MergeOperation } from '@nodus/shared';
+import type { AttemptAnswer, DeletedSubtreeSnapshot, MergeOperation } from '@nodus/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -230,5 +231,44 @@ export const mergeDrafts = pgTable(
     uniqueIndex('merge_drafts_doc_user_pending_uidx')
       .on(table.document_id, table.user_id)
       .where(sql`${table.status} = 'pending'`),
+  ],
+);
+
+export const deletedSubtrees = pgTable(
+  'deleted_subtrees',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    root_node_id: text('root_node_id').notNull(),
+    snapshot_json: jsonb('snapshot_json').$type<DeletedSubtreeSnapshot>().notNull(),
+    restored_at: timestamp('restored_at', { withTimezone: true }),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('deleted_subtrees_user_session_idx').on(table.user_id, table.session_id),
+    index('deleted_subtrees_expires_at_idx').on(table.expires_at),
+  ],
+);
+
+export const editorOpReceipts = pgTable(
+  'editor_op_receipts',
+  {
+    user_id: text('user_id').notNull(),
+    op_id: text('op_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    fingerprint: text('fingerprint').notNull(),
+    result_json: jsonb('result_json').$type<Record<string, unknown>>().notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.user_id, table.op_id] }),
+    index('editor_op_receipts_user_session_idx').on(table.user_id, table.session_id),
+    index('editor_op_receipts_expires_at_idx').on(table.expires_at),
   ],
 );

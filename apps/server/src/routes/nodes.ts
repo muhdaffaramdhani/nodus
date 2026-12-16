@@ -1,19 +1,24 @@
 import {
+  batchPositionsRequestSchema,
   createLinkRequestSchema,
   createNodeRequestSchema,
   moveNodePositionSchema,
+  opIdSchema,
+  restoreSubtreeRequestSchema,
   updateNodeRequestSchema,
 } from '@nodus/shared';
 import { Hono } from 'hono';
 import type { DatabaseContext } from '../db/index.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
-  createManualLinkByUser,
-  createManualNodeInTransaction,
-  deleteLinkByUser,
-  deleteNodeSubtreeInTransaction,
+  createManualLinkIdempotentInTx,
+  createManualNodeIdempotentInTx,
+  deleteLinkIdempotentInTx,
+  deleteNodeSubtreeWithSnapshotInTx,
   getDeleteNodePreviewInDb,
   resetSessionLayoutByUser,
+  restoreSubtreeInTransaction,
+  updateBatchPositionsByUser,
   updateNodeByUser,
   updateNodePositionByUser,
 } from '../repositories/index.js';
@@ -34,11 +39,18 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
       return c.json({ error: parsed.error.issues[0]?.message ?? 'Data simpul tidak valid.' }, 400);
     }
 
-    const result = await createManualNodeInTransaction(userId, db.db, {
+    const result = await createManualNodeIdempotentInTx(userId, db.db, {
       sessionId,
+      id: parsed.data.id,
+      opId: parsed.data.op_id,
       parentId: parsed.data.parent_id,
       label: parsed.data.label,
       detail: parsed.data.detail,
+      sourceDocId: parsed.data.source_doc_id,
+      sourcePage: parsed.data.source_page,
+      editedByUser: parsed.data.edited_by_user,
+      posX: parsed.data.pos_x,
+      posY: parsed.data.pos_y,
     });
 
     if (result.kind === 'session_not_found') {
@@ -54,6 +66,9 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
         },
         400,
       );
+    }
+    if (result.kind === 'conflict') {
+      return c.json({ error: result.message }, 409);
     }
 
     return c.json({ node: result.node }, 201);
@@ -75,6 +90,7 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
       nodeId,
       label: parsed.data.label,
       detail: parsed.data.detail,
+      edited_by_user: parsed.data.edited_by_user,
     });
     if (!updated) {
       return c.json({ error: 'Simpul tidak ditemukan' }, 404);
@@ -101,16 +117,66 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
   router.delete('/nodes/:nodeId', async (c) => {
     const { userId } = c.get('auth');
     const nodeId = c.req.param('nodeId');
+    const rawOpId = c.req.query('op_id');
+    let opId: string | undefined;
+    if (rawOpId !== undefined) {
+      const parsedOp = opIdSchema.safeParse(rawOpId);
+      if (!parsedOp.success) {
+        return c.json({ error: parsedOp.error.issues[0]?.message ?? 'op_id tidak valid.' }, 400);
+      }
+      opId = parsedOp.data;
+    }
 
-    const result = await deleteNodeSubtreeInTransaction(userId, db.db, nodeId);
+    const result = await deleteNodeSubtreeWithSnapshotInTx(userId, db.db, nodeId, opId);
     if (result.kind === 'not_found') {
       return c.json({ error: 'Simpul tidak ditemukan' }, 404);
     }
     if (result.kind === 'is_root') {
       return c.json({ error: 'Simpul akar peta tidak dapat dihapus.' }, 400);
     }
+    if (result.kind === 'too_large') {
+      return c.json({ error: result.message }, 400);
+    }
+    if (result.kind === 'op_conflict') {
+      return c.json({ error: 'op_id sudah dipakai untuk operasi berbeda.' }, 409);
+    }
 
-    return c.json({ ok: true, deleted_node_ids: result.deletedNodeIds });
+    return c.json({
+      ok: true,
+      deleted_node_ids: result.deletedNodeIds,
+      deletion_id: result.deletionId,
+    });
+  });
+
+  router.post('/sessions/:sessionId/restore-subtree', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = restoreSubtreeRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? 'Payload pemulihan tidak valid.' },
+        400,
+      );
+    }
+
+    const result = await restoreSubtreeInTransaction(userId, db.db, {
+      sessionId,
+      deletionId: parsed.data.deletion_id,
+      opId: parsed.data.op_id,
+    });
+
+    if (result.kind === 'not_found') {
+      return c.json({ error: result.message }, 404);
+    }
+    if (result.kind === 'limit_reached') {
+      return c.json({ error: result.message }, 400);
+    }
+    if (result.kind === 'conflict') {
+      return c.json({ error: result.message }, 409);
+    }
+
+    return c.json(result.response);
   });
 
   router.patch('/nodes/:nodeId/position', async (c) => {
@@ -137,6 +203,31 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
     return c.json({ node: updated });
   });
 
+  router.post('/sessions/:sessionId/positions-batch', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+    const rawBody = await c.req.json().catch(() => null);
+    const parsed = batchPositionsRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        { error: parsed.error.issues[0]?.message ?? 'Daftar posisi tidak valid.' },
+        400,
+      );
+    }
+
+    const updatedCount = await updateBatchPositionsByUser(
+      userId,
+      db.db,
+      sessionId,
+      parsed.data.positions,
+    );
+    if (updatedCount === null) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    return c.json({ ok: true, updated_count: updatedCount });
+  });
+
   router.post('/sessions/:sessionId/reset-layout', async (c) => {
     const { userId } = c.get('auth');
     const sessionId = c.req.param('sessionId');
@@ -160,8 +251,10 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
       );
     }
 
-    const result = await createManualLinkByUser(userId, db.db, {
+    const result = await createManualLinkIdempotentInTx(userId, db.db, {
       sessionId,
+      id: parsed.data.id,
+      opId: parsed.data.op_id,
       fromNode: parsed.data.from_node,
       toNode: parsed.data.to_node,
       label: parsed.data.label,
@@ -174,7 +267,7 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
       return c.json({ error: 'Hubungan ini sudah terwakili oleh garis hierarki induk-anak.' }, 400);
     }
     if (result.kind === 'duplicate') {
-      return c.json({ error: 'Hubungan antara kedua simpul ini sudah ada.' }, 409);
+      return c.json({ error: result.message }, 409);
     }
 
     return c.json({ link: result.link }, 201);
@@ -183,9 +276,22 @@ export function createNodesRouter({ db }: NodesRouterDeps) {
   router.delete('/links/:linkId', async (c) => {
     const { userId } = c.get('auth');
     const linkId = c.req.param('linkId');
-    const deleted = await deleteLinkByUser(userId, db.db, linkId);
-    if (!deleted) {
+    const rawOpId = c.req.query('op_id');
+    let opId: string | undefined;
+    if (rawOpId !== undefined) {
+      const parsedOp = opIdSchema.safeParse(rawOpId);
+      if (!parsedOp.success) {
+        return c.json({ error: parsedOp.error.issues[0]?.message ?? 'op_id tidak valid.' }, 400);
+      }
+      opId = parsedOp.data;
+    }
+
+    const outcome = await deleteLinkIdempotentInTx(userId, db.db, linkId, opId);
+    if (outcome === 'not_found') {
       return c.json({ error: 'Hubungan tidak ditemukan' }, 404);
+    }
+    if (outcome === 'op_conflict') {
+      return c.json({ error: 'op_id sudah dipakai untuk operasi berbeda.' }, 409);
     }
 
     return c.json({ ok: true });

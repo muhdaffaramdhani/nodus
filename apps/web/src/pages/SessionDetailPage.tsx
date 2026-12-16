@@ -40,19 +40,28 @@ import {
   createManualLink,
   createManualNode,
   deleteManualLink,
+  deleteNode,
   getAttemptResult,
   getSession,
   getSessionMap,
   listDocuments,
   listPendingMergeDrafts,
   resetSessionLayout,
+  restoreSubtree,
   retryWrongQuestions,
+  updateBatchPositions,
   updateNode,
   updateNodePosition,
   uploadDocument,
   type DocumentItem,
   type SessionItem,
 } from '@/lib/api';
+import {
+  generateOpId,
+  useMapHistoryStore,
+  type HistoryExecutor,
+  type MapHistoryEntry,
+} from '@/stores/mapHistoryStore';
 
 export function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -97,6 +106,23 @@ export function SessionDetailPage() {
   const [deleteNodeId, setDeleteNodeId] = useState<string | null>(null);
   const [linkDraft, setLinkDraft] = useState<{ fromId: string; toId: string | null } | null>(null);
   const [resetLayoutOpen, setResetLayoutOpen] = useState(false);
+
+  const historyPast = useMapHistoryStore((s) => s.past);
+  const historyFuture = useMapHistoryStore((s) => s.future);
+  const isHistorySyncing = useMapHistoryStore((s) => s.isSyncing);
+  const historySyncError = useMapHistoryStore((s) => s.syncError);
+  const historyPendingRetry = useMapHistoryStore((s) => s.pendingRetry);
+  const historyNotice = useMapHistoryStore((s) => s.notice);
+  const setHistorySession = useMapHistoryStore((s) => s.setSession);
+  const pushHistory = useMapHistoryStore((s) => s.push);
+  const clearHistory = useMapHistoryStore((s) => s.clear);
+  const clearHistoryNotice = useMapHistoryStore((s) => s.clearNotice);
+  const runUndo = useMapHistoryStore((s) => s.undo);
+  const runRedo = useMapHistoryStore((s) => s.redo);
+
+  useEffect(() => {
+    setHistorySession(sessionId ?? null);
+  }, [sessionId, setHistorySession]);
 
   const loadData = useCallback(async () => {
     if (!sessionId) {
@@ -241,11 +267,30 @@ export function SessionDetailPage() {
     if (selectedNodeId && result.deleted_node_ids.includes(selectedNodeId)) {
       setSelectedNodeId(null);
     }
+    clearHistory('Riwayat undo/redo dikosongkan karena dokumen dihapus dari peta.');
     void reloadMapOnly();
   };
 
   const handleSaveNodeEdit = async (nodeId: string, payload: UpdateNodeRequest) => {
+    const beforeNode = mapData?.nodes.find((n) => n.id === nodeId);
     const updated = await updateNode(nodeId, payload);
+    if (sessionId && beforeNode) {
+      pushHistory({
+        type: 'update_node',
+        sessionId,
+        nodeId,
+        before: {
+          label: beforeNode.label,
+          detail: beforeNode.detail ?? '',
+          edited_by_user: Boolean(beforeNode.edited_by_user),
+        },
+        after: {
+          label: updated.label,
+          detail: updated.detail,
+          edited_by_user: updated.edited_by_user,
+        },
+      });
+    }
     setMapData((prev) =>
       prev
         ? {
@@ -269,13 +314,41 @@ export function SessionDetailPage() {
       label: payload.label,
       detail: payload.detail,
     });
+    pushHistory({
+      type: 'create_node',
+      sessionId,
+      node: {
+        id: created.id,
+        parent_id: created.parent_id ?? parentId,
+        label: created.label,
+        detail: created.detail,
+        source_doc_id: created.source_doc_id,
+        source_page: created.source_page,
+        edited_by_user: created.edited_by_user,
+        pos_x: created.pos_x,
+        pos_y: created.pos_y,
+      },
+      undoOpId: generateOpId(),
+      redoOpId: generateOpId(),
+    });
     setAddNodeMode(null);
     setSelectedNodeId(created.id);
     await reloadMapOnly();
   };
 
   const handleNodeDeleted = (result: DeleteNodeResponse) => {
+    const deletedRootId = deleteNodeId;
     setDeleteNodeId(null);
+    if (sessionId && deletedRootId && result.deletion_id) {
+      pushHistory({
+        type: 'delete_subtree',
+        sessionId,
+        rootNodeId: deletedRootId,
+        deletionId: result.deletion_id,
+        undoOpId: generateOpId(),
+        redoOpId: generateOpId(),
+      });
+    }
     if (selectedNodeId && result.deleted_node_ids.includes(selectedNodeId)) {
       setSelectedNodeId(null);
     }
@@ -284,8 +357,22 @@ export function SessionDetailPage() {
 
   const handleNodeDragStop = useCallback(
     async (nodeId: string, pos: { x: number; y: number }) => {
+      const beforeNode = mapData?.nodes.find((n) => n.id === nodeId);
+      const beforePos = {
+        pos_x: beforeNode?.pos_x ?? 0,
+        pos_y: beforeNode?.pos_y ?? 0,
+      };
       try {
         const updated = await updateNodePosition(nodeId, { pos_x: pos.x, pos_y: pos.y });
+        if (sessionId && (beforePos.pos_x !== updated.pos_x || beforePos.pos_y !== updated.pos_y)) {
+          pushHistory({
+            type: 'move_node',
+            sessionId,
+            nodeId,
+            before: beforePos,
+            after: { pos_x: updated.pos_x, pos_y: updated.pos_y },
+          });
+        }
         setMapData((prev) =>
           prev
             ? {
@@ -299,7 +386,7 @@ export function SessionDetailPage() {
         void reloadMapOnly();
       }
     },
-    [reloadMapOnly],
+    [mapData, sessionId, pushHistory, reloadMapOnly],
   );
 
   const handleAddLinkSubmit = async (payload: {
@@ -311,25 +398,207 @@ export function SessionDetailPage() {
       return;
     }
     const created = await createManualLink(sessionId, payload);
+    pushHistory({
+      type: 'create_link',
+      sessionId,
+      link: {
+        id: created.id,
+        from_node: created.from_node,
+        to_node: created.to_node,
+        label: created.label,
+      },
+      undoOpId: generateOpId(),
+      redoOpId: generateOpId(),
+    });
     setLinkDraft(null);
     setMapData((prev) => (prev ? { ...prev, links: [...(prev.links ?? []), created] } : prev));
   };
 
-  const handleDeleteLink = useCallback(async (linkId: string) => {
-    await deleteManualLink(linkId);
-    setMapData((prev) =>
-      prev ? { ...prev, links: (prev.links ?? []).filter((l) => l.id !== linkId) } : prev,
-    );
-  }, []);
+  const handleDeleteLink = useCallback(
+    async (linkId: string) => {
+      const existing = (mapData?.links ?? []).find((l) => l.id === linkId);
+      await deleteManualLink(linkId);
+      if (sessionId && existing) {
+        pushHistory({
+          type: 'delete_link',
+          sessionId,
+          link: {
+            id: existing.id,
+            from_node: existing.from_node,
+            to_node: existing.to_node,
+            label: existing.label,
+          },
+          undoOpId: generateOpId(),
+          redoOpId: generateOpId(),
+        });
+      }
+      setMapData((prev) =>
+        prev ? { ...prev, links: (prev.links ?? []).filter((l) => l.id !== linkId) } : prev,
+      );
+    },
+    [mapData, sessionId, pushHistory],
+  );
 
   const handleResetLayoutConfirm = async () => {
     if (!sessionId) {
       return;
     }
+    const beforePositions = (mapData?.nodes ?? [])
+      .filter((n) => (n.pos_x ?? 0) !== 0 || (n.pos_y ?? 0) !== 0)
+      .map((n) => ({ id: n.id, pos_x: n.pos_x ?? 0, pos_y: n.pos_y ?? 0 }));
     await resetSessionLayout(sessionId);
+    if (beforePositions.length > 0) {
+      pushHistory({
+        type: 'reset_layout',
+        sessionId,
+        beforePositions,
+      });
+    }
     setResetLayoutOpen(false);
     await reloadMapOnly();
   };
+
+  const historyExecutor = useMemo<HistoryExecutor>(
+    () => ({
+      onReloadMap: reloadMapOnly,
+      applyUndo: async (entry: MapHistoryEntry) => {
+        switch (entry.type) {
+          case 'create_node':
+            await deleteNode(entry.node.id, entry.undoOpId);
+            if (selectedNodeId === entry.node.id) {
+              setSelectedNodeId(null);
+            }
+            break;
+          case 'update_node':
+            await updateNode(entry.nodeId, entry.before);
+            break;
+          case 'delete_subtree':
+            await restoreSubtree(entry.sessionId, {
+              deletion_id: entry.deletionId,
+              op_id: entry.undoOpId,
+            });
+            break;
+          case 'move_node':
+            await updateNodePosition(entry.nodeId, entry.before);
+            break;
+          case 'reset_layout':
+            await updateBatchPositions(entry.sessionId, { positions: entry.beforePositions });
+            break;
+          case 'create_link':
+            await deleteManualLink(entry.link.id, entry.undoOpId);
+            break;
+          case 'delete_link':
+            await createManualLink(entry.sessionId, {
+              id: entry.link.id,
+              op_id: entry.undoOpId,
+              from_node: entry.link.from_node,
+              to_node: entry.link.to_node,
+              label: entry.link.label,
+            });
+            break;
+        }
+        await reloadMapOnly();
+      },
+      applyRedo: async (entry: MapHistoryEntry) => {
+        switch (entry.type) {
+          case 'create_node':
+            await createManualNode(entry.sessionId, {
+              id: entry.node.id,
+              op_id: entry.redoOpId,
+              parent_id: entry.node.parent_id,
+              label: entry.node.label,
+              detail: entry.node.detail,
+              source_doc_id: entry.node.source_doc_id,
+              source_page: entry.node.source_page,
+              edited_by_user: entry.node.edited_by_user,
+              pos_x: entry.node.pos_x,
+              pos_y: entry.node.pos_y,
+            });
+            await reloadMapOnly();
+            return;
+          case 'update_node':
+            await updateNode(entry.nodeId, entry.after);
+            await reloadMapOnly();
+            return;
+          case 'delete_subtree': {
+            const res = await deleteNode(entry.rootNodeId, entry.redoOpId);
+            if (selectedNodeId && res.deleted_node_ids.includes(selectedNodeId)) {
+              setSelectedNodeId(null);
+            }
+            await reloadMapOnly();
+            return {
+              ...entry,
+              deletionId: res.deletion_id ?? entry.deletionId,
+              undoOpId: generateOpId(),
+              redoOpId: generateOpId(),
+            };
+          }
+          case 'move_node':
+            await updateNodePosition(entry.nodeId, entry.after);
+            await reloadMapOnly();
+            return;
+          case 'reset_layout':
+            await resetSessionLayout(entry.sessionId);
+            await reloadMapOnly();
+            return;
+          case 'create_link':
+            await createManualLink(entry.sessionId, {
+              id: entry.link.id,
+              op_id: entry.redoOpId,
+              from_node: entry.link.from_node,
+              to_node: entry.link.to_node,
+              label: entry.link.label,
+            });
+            await reloadMapOnly();
+            return;
+          case 'delete_link':
+            await deleteManualLink(entry.link.id, entry.redoOpId);
+            await reloadMapOnly();
+            return;
+        }
+      },
+    }),
+    [reloadMapOnly, selectedNodeId],
+  );
+
+  const handleUndo = useCallback(() => {
+    void runUndo(historyExecutor);
+  }, [runUndo, historyExecutor]);
+
+  const handleRedo = useCallback(() => {
+    void runRedo(historyExecutor);
+  }, [runRedo, historyExecutor]);
+
+  useEffect(() => {
+    if (!editMode) {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editMode, handleUndo, handleRedo]);
 
   const nodeById = useMemo(
     () => new Map((mapData?.nodes ?? []).map((node) => [node.id, node])),
@@ -390,8 +659,9 @@ export function SessionDetailPage() {
         });
       }
       void reloadMapOnly();
+      clearHistory('Riwayat undo/redo dikosongkan karena draf penggabungan diterapkan.');
     },
-    [sessionId, reloadMapOnly],
+    [sessionId, reloadMapOnly, clearHistory],
   );
 
   const handleMergeRejected = useCallback((draftId: string) => {
@@ -465,6 +735,38 @@ export function SessionDetailPage() {
 
       {isOffline ? <OfflineBanner /> : null}
 
+      {historySyncError ? (
+        <div
+          role="alert"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-red-300 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+        >
+          <span>{historySyncError}</span>
+          {historyPendingRetry ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={isHistorySyncing}
+              onClick={historyPendingRetry === 'undo' ? handleUndo : handleRedo}
+            >
+              Coba lagi
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {historyNotice ? (
+        <div
+          role="status"
+          className="border-border bg-subtle text-muted-foreground flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs"
+        >
+          <span>{historyNotice}</span>
+          <button type="button" onClick={clearHistoryNotice} className="underline">
+            Tutup
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside
           aria-label="Sidebar dokumen sesi"
@@ -519,6 +821,11 @@ export function SessionDetailPage() {
                     <EditToolbar
                       selectedNode={selectedNode}
                       totalNodesCount={mapData.nodes.length}
+                      canUndo={historyPast.length > 0}
+                      canRedo={historyFuture.length > 0}
+                      isHistorySyncing={isHistorySyncing}
+                      onUndo={handleUndo}
+                      onRedo={handleRedo}
                       onAddChild={() => setAddNodeMode('child')}
                       onAddSibling={() => setAddNodeMode('sibling')}
                       onRename={() => setFocusLabelTrigger((n) => n + 1)}
