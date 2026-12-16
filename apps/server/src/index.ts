@@ -1,12 +1,14 @@
 import { serve } from '@hono/node-server';
-import { parseEnv } from './config/env.js';
+import { createAdapters } from './adapters/index.js';
 import { createApp } from './app.js';
+import { parseEnv } from './config/env.js';
 import { createDatabase } from './db/index.js';
 
 async function main() {
   const env = parseEnv();
   const db = await createDatabase(env);
-  const app = createApp({ env, db });
+  const adapters = createAdapters(env);
+  const app = createApp({ env, db, adapters });
 
   const hostname = env.APP_MODE === 'local' ? '127.0.0.1' : env.HOST;
 
