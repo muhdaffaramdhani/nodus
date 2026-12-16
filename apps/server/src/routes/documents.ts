@@ -14,8 +14,11 @@ import {
   getNextDocumentOrderNo,
   getSessionById,
   listDocumentsBySession,
+  listNodesBySession,
 } from '../repositories/index.js';
+import { mergeDocumentForDocument, MergeDocumentError } from '../services/merge-document.js';
 import { DocumentNotFoundError, processDocument } from '../services/process-document.js';
+import { enqueueSessionTask } from '../services/session-queue.js';
 
 export interface DocumentsRouterDeps {
   env: AppEnv;
@@ -165,24 +168,50 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
     }
 
     try {
-      const result = await processDocument({
-        userId,
-        db: db.db,
-        storage,
-        llm,
-        env,
-        documentId,
+      const responsePayload = await enqueueSessionTask(sessionId, async () => {
+        const existingNodes = await listNodesBySession(userId, db.db, sessionId);
+        if (existingNodes.length > 0) {
+          const mergeRes = await mergeDocumentForDocument({
+            userId,
+            db: db.db,
+            storage,
+            llm,
+            env,
+            documentId,
+          });
+          const updatedDoc = await getDocumentById(userId, db.db, documentId);
+          return {
+            mode: 'merge' as const,
+            document: updatedDoc ?? doc,
+            ...mergeRes,
+          };
+        }
+
+        const result = await processDocument({
+          userId,
+          db: db.db,
+          storage,
+          llm,
+          env,
+          documentId,
+        });
+
+        return {
+          mode: 'extract' as const,
+          document: result.document,
+          nodes_created: result.nodesCreated,
+          links_created: result.linksCreated,
+          progress: result.progress,
+        };
       });
 
-      return c.json({
-        document: result.document,
-        nodes_created: result.nodesCreated,
-        links_created: result.linksCreated,
-        progress: result.progress,
-      });
+      return c.json(responsePayload);
     } catch (error) {
-      if (error instanceof DocumentNotFoundError) {
-        return c.json({ error: error.message }, 404);
+      if (error instanceof DocumentNotFoundError || error instanceof MergeDocumentError) {
+        return c.json(
+          { error: error.message },
+          error instanceof MergeDocumentError ? error.statusCode : 404,
+        );
       }
       const message = error instanceof Error ? error.message : 'Gagal memproses dokumen.';
       return c.json({ error: message }, 422);

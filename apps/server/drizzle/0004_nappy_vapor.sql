@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "merge_drafts_doc_user_pending_uidx" ON "merge_drafts" USING btree ("document_id","user_id") WHERE "merge_drafts"."status" = 'pending';
