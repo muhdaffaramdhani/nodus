@@ -9,13 +9,17 @@ import type { LlmService } from '../llm/index.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
   createDocument,
-  deleteDocument,
   getDocumentById,
   getNextDocumentOrderNo,
   getSessionById,
   listDocumentsBySession,
   listNodesBySession,
 } from '../repositories/index.js';
+import {
+  deleteDocumentFromMap,
+  DeleteDocumentError,
+  getDocumentDeletePreview,
+} from '../services/delete-document.js';
 import { mergeDocumentForDocument, MergeDocumentError } from '../services/merge-document.js';
 import { DocumentNotFoundError, processDocument } from '../services/process-document.js';
 import { enqueueSessionTask } from '../services/session-queue.js';
@@ -134,22 +138,43 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
     }
   });
 
+  router.get('/documents/:documentId/delete-preview', async (c) => {
+    const { userId } = c.get('auth');
+    const documentId = c.req.param('documentId');
+
+    try {
+      const preview = await getDocumentDeletePreview({
+        userId,
+        db: db.db,
+        documentId,
+      });
+      return c.json(preview);
+    } catch (error) {
+      if (error instanceof DeleteDocumentError) {
+        return c.json({ error: error.message }, error.statusCode);
+      }
+      throw error;
+    }
+  });
+
   router.delete('/documents/:documentId', async (c) => {
     const { userId } = c.get('auth');
     const documentId = c.req.param('documentId');
 
-    const doc = await getDocumentById(userId, db.db, documentId);
-    if (!doc) {
-      return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
+    try {
+      const result = await deleteDocumentFromMap({
+        userId,
+        db: db.db,
+        storage,
+        documentId,
+      });
+      return c.json(result);
+    } catch (error) {
+      if (error instanceof DeleteDocumentError) {
+        return c.json({ error: error.message }, error.statusCode);
+      }
+      throw error;
     }
-
-    const deleted = await deleteDocument(userId, db.db, documentId);
-    if (!deleted) {
-      return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
-    }
-
-    await storage.delete(doc.storage_path).catch(() => {});
-    return c.json({ ok: true });
   });
 
   router.post('/sessions/:sessionId/documents/:documentId/process', async (c) => {
