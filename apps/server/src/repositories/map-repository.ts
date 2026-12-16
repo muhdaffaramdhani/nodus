@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import type { AiMapOutput } from '@nodus/shared';
 import { and, eq } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { links, nodes, sessions } from '../db/schema.js';
@@ -208,4 +210,87 @@ export async function deleteLink(
     .where(and(eq(links.id, linkId), eq(links.user_id, userId)))
     .returning();
   return rows.length > 0;
+}
+
+export interface SaveGeneratedMapInput {
+  sessionId: string;
+  documentId: string;
+  map: AiMapOutput;
+}
+
+export async function saveGeneratedMapInTransaction(
+  userId: string,
+  db: AppDatabase,
+  input: SaveGeneratedMapInput,
+): Promise<{ nodesCreated: number; linksCreated: number } | null> {
+  if (!(await isSessionOwnedByUser(userId, db, input.sessionId))) {
+    return null;
+  }
+
+  const idByTempId = new Map<string, string>();
+  for (const node of input.map.nodes) {
+    idByTempId.set(node.temp_id, randomUUID());
+  }
+
+  const nodeByTempId = new Map(input.map.nodes.map((n) => [n.temp_id, n]));
+  const levelByTempId = new Map<string, number>();
+
+  const computeLevel = (tempId: string): number => {
+    const cached = levelByTempId.get(tempId);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const node = nodeByTempId.get(tempId);
+    if (!node || node.parent_temp_id === null) {
+      levelByTempId.set(tempId, 0);
+      return 0;
+    }
+    const level = computeLevel(node.parent_temp_id) + 1;
+    levelByTempId.set(tempId, level);
+    return level;
+  };
+
+  return db.transaction(async (tx) => {
+    for (const node of input.map.nodes) {
+      const id = idByTempId.get(node.temp_id)!;
+      const parentId =
+        node.parent_temp_id !== null ? (idByTempId.get(node.parent_temp_id) ?? null) : null;
+
+      await tx.insert(nodes).values({
+        id,
+        user_id: userId,
+        session_id: input.sessionId,
+        parent_id: parentId,
+        label: node.label,
+        detail: node.detail,
+        level: computeLevel(node.temp_id),
+        source_doc_id: input.documentId,
+        source_page: node.source.page,
+        edited_by_user: false,
+        pos_x: 0,
+        pos_y: 0,
+      });
+    }
+
+    for (const link of input.map.links) {
+      const fromId = idByTempId.get(link.from);
+      const toId = idByTempId.get(link.to);
+      if (!fromId || !toId) {
+        continue;
+      }
+      await tx.insert(links).values({
+        id: randomUUID(),
+        user_id: userId,
+        session_id: input.sessionId,
+        from_node: fromId,
+        to_node: toId,
+        label: link.label,
+      });
+    }
+
+    return {
+      nodesCreated: input.map.nodes.length,
+      linksCreated: input.map.links.length,
+    };
+  });
 }
