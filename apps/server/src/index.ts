@@ -1,1 +1,30 @@
-export const SERVER_STATUS = 'initialized';
+import { serve } from '@hono/node-server';
+import { parseEnv } from './config/env.js';
+import { createApp } from './app.js';
+import { createDatabase } from './db/index.js';
+
+async function main() {
+  const env = parseEnv();
+  const db = await createDatabase(env);
+  const app = createApp({ env, db });
+
+  const hostname = env.APP_MODE === 'local' ? '127.0.0.1' : env.HOST;
+
+  serve(
+    {
+      fetch: app.fetch,
+      hostname,
+      port: env.PORT,
+    },
+    (info) => {
+      console.log(
+        `Server Nodus berjalan di http://${hostname}:${info.port} (mode=${env.APP_MODE})`,
+      );
+    },
+  );
+}
+
+main().catch((err: unknown) => {
+  console.error('Gagal menjalankan server:', err);
+  process.exit(1);
+});

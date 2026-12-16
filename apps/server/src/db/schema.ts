@@ -1,0 +1,174 @@
+import type { AttemptAnswer, MergeOperation } from '@nodus/shared';
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
+
+export const allowlist = pgTable('allowlist', {
+  email: text('email').primaryKey(),
+  role: text('role').notNull().default('user'),
+  daily_upload_quota: integer('daily_upload_quota').notNull().default(10),
+  daily_quiz_quota: integer('daily_quiz_quota').notNull().default(20),
+  active: boolean('active').notNull().default(true),
+});
+
+export const usageLog = pgTable(
+  'usage_log',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    action: text('action').notNull(),
+    tokens_in: integer('tokens_in').notNull().default(0),
+    tokens_out: integer('tokens_out').notNull().default(0),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('usage_log_user_id_idx').on(table.user_id)],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    title: text('title').notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('sessions_user_id_idx').on(table.user_id)],
+);
+
+export const documents = pgTable(
+  'documents',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    file_name: text('file_name').notNull(),
+    file_type: text('file_type').notNull(),
+    order_no: integer('order_no').notNull(),
+    page_count: integer('page_count'),
+    status: text('status').notNull().default('uploaded'),
+    error_message: text('error_message'),
+    storage_path: text('storage_path').notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('documents_user_id_idx').on(table.user_id),
+    index('documents_session_id_idx').on(table.session_id),
+  ],
+);
+
+export const nodes = pgTable(
+  'nodes',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    parent_id: text('parent_id'),
+    label: text('label').notNull(),
+    detail: text('detail').notNull(),
+    level: integer('level').notNull().default(0),
+    source_doc_id: text('source_doc_id').notNull(),
+    source_page: integer('source_page').notNull(),
+    edited_by_user: boolean('edited_by_user').notNull().default(false),
+    pos_x: doublePrecision('pos_x').notNull().default(0),
+    pos_y: doublePrecision('pos_y').notNull().default(0),
+  },
+  (table) => [
+    index('nodes_user_id_idx').on(table.user_id),
+    index('nodes_session_id_idx').on(table.session_id),
+  ],
+);
+
+export const links = pgTable(
+  'links',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    from_node: text('from_node')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    to_node: text('to_node')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+  },
+  (table) => [
+    index('links_user_id_idx').on(table.user_id),
+    index('links_session_id_idx').on(table.session_id),
+  ],
+);
+
+export const questions = pgTable(
+  'questions',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    node_id: text('node_id')
+      .notNull()
+      .references(() => nodes.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    question: text('question').notNull(),
+    options: jsonb('options').$type<string[] | null>(),
+    answer_key: text('answer_key').notNull(),
+    explanation: text('explanation').notNull(),
+    difficulty: text('difficulty').notNull(),
+  },
+  (table) => [
+    index('questions_user_id_idx').on(table.user_id),
+    index('questions_session_id_idx').on(table.session_id),
+  ],
+);
+
+export const attempts = pgTable(
+  'attempts',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    score: doublePrecision('score').notNull(),
+    answers: jsonb('answers').$type<AttemptAnswer[]>().notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('attempts_user_id_idx').on(table.user_id),
+    index('attempts_session_id_idx').on(table.session_id),
+  ],
+);
+
+export const mergeDrafts = pgTable(
+  'merge_drafts',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    document_id: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    operations_json: jsonb('operations_json').$type<MergeOperation[]>().notNull(),
+    status: text('status').notNull().default('pending'),
+  },
+  (table) => [
+    index('merge_drafts_user_id_idx').on(table.user_id),
+    index('merge_drafts_session_id_idx').on(table.session_id),
+  ],
+);
