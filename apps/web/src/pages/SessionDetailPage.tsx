@@ -1,8 +1,9 @@
 import { DEFAULT_MAX_UPLOAD_BYTES } from '@nodus/shared';
-import type { ApplyMergeResponse, MergeDraft } from '@nodus/shared';
+import type { ApplyMergeResponse, DeleteDocumentResponse, MergeDraft } from '@nodus/shared';
 import { ArrowLeft, FileText, GitMerge, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { DeleteDocumentDialog } from '@/components/documents/DeleteDocumentDialog';
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -24,7 +25,6 @@ import {
 } from '@/components/workspace/WorkspaceStates';
 import { useSessionPolling } from '@/hooks/useSessionPolling';
 import {
-  deleteDocument,
   getAttemptResult,
   getSession,
   getSessionMap,
@@ -72,6 +72,7 @@ export function SessionDetailPage() {
 
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
+  const [pendingDeleteDocId, setPendingDeleteDocId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!sessionId) {
@@ -207,8 +208,16 @@ export function SessionDetailPage() {
   };
 
   const handleDelete = async (documentId: string) => {
-    await deleteDocument(documentId);
+    setPendingDeleteDocId(documentId);
+  };
+
+  const handleDocumentDeleted = (result: DeleteDocumentResponse, documentId: string) => {
+    setPendingDeleteDocId(null);
     setDocuments((prev) => prev.filter((d) => d.id !== documentId));
+    if (selectedNodeId && result.deleted_node_ids.includes(selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+    void reloadMapOnly();
   };
 
   const nodeById = useMemo(
@@ -475,6 +484,14 @@ export function SessionDetailPage() {
           onRejected={handleMergeRejected}
         />
       ) : null}
+
+      <DeleteDocumentDialog
+        open={Boolean(pendingDeleteDocId)}
+        documentId={pendingDeleteDocId}
+        documentName={pendingDeleteDocId ? docById.get(pendingDeleteDocId)?.file_name : undefined}
+        onClose={() => setPendingDeleteDocId(null)}
+        onDeleted={handleDocumentDeleted}
+      />
     </div>
   );
 }

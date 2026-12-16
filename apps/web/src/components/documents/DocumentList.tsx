@@ -86,6 +86,8 @@ export function DocumentList({ documents, onDelete, compact = false }: DocumentL
                 variant="ghost"
                 size="icon"
                 className="size-7 shrink-0"
+                disabled={doc.status === 'processing'}
+                title={doc.status === 'processing' ? 'Sedang diproses' : undefined}
                 aria-label={`Hapus ${doc.file_name}`}
                 onClick={() => void onDelete(doc.id)}
               >

@@ -1,6 +1,8 @@
 import type {
   ApplyMergeResponse,
   AttemptResultResponse,
+  DeleteDocumentPreviewResponse,
+  DeleteDocumentResponse,
   DocumentFileType,
   DocumentStatus,
   GenerateQuizRequest,
@@ -110,8 +112,14 @@ export async function uploadDocument(sessionId: string, file: File): Promise<Doc
   return body.document;
 }
 
-export async function deleteDocument(documentId: string): Promise<void> {
-  await requestJson<{ ok: boolean }>(`/api/documents/${documentId}`, {
+export async function getDocumentDeletePreview(
+  documentId: string,
+): Promise<DeleteDocumentPreviewResponse> {
+  return requestJson<DeleteDocumentPreviewResponse>(`/api/documents/${documentId}/delete-preview`);
+}
+
+export async function deleteDocument(documentId: string): Promise<DeleteDocumentResponse> {
+  return requestJson<DeleteDocumentResponse>(`/api/documents/${documentId}`, {
     method: 'DELETE',
   });
 }
