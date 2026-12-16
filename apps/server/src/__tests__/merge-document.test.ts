@@ -9,17 +9,20 @@ import { parseEnv } from '../config/env.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
 import { nodes, usageLog } from '../db/schema.js';
 import { LlmService } from '../llm/client.js';
+import { buildMergePrompt } from '../llm/prompts.js';
 import type { LlmProvider } from '../llm/types.js';
 import {
   createDocument,
   createNode,
   createSession,
   getDocumentById,
+  listLinksBySession,
   listNodeSourcesBySession,
   listNodesBySession,
   listPendingMergeDraftsBySession,
   updateMergeDraftStatus,
 } from '../repositories/index.js';
+import { serializeCompactExistingMap } from '../services/merge-document.js';
 
 describe('merge-document service & endpoints', () => {
   const localEnv = parseEnv({ APP_MODE: 'local' });
@@ -538,5 +541,198 @@ describe('merge-document service & endpoints', () => {
       body: JSON.stringify({ selected_indices: [0] }),
     });
     expect(applyRejected.status).toBe(409);
+  });
+
+  it('serializeCompactExistingMap dan prompt menandai simpul edited_by_user=true', () => {
+    const serialized = serializeCompactExistingMap([
+      {
+        id: 'n1',
+        user_id: 'user-1',
+        session_id: 's1',
+        parent_id: null,
+        label: 'Simpul Biasa',
+        detail: 'Detail biasa',
+        level: 0,
+        source_doc_id: 'd1',
+        source_page: 1,
+        edited_by_user: false,
+        pos_x: 0,
+        pos_y: 0,
+      },
+      {
+        id: 'n2',
+        user_id: 'user-1',
+        session_id: 's1',
+        parent_id: 'n1',
+        label: 'Simpul Edit',
+        detail: 'Detail edit',
+        level: 1,
+        source_doc_id: 'd1',
+        source_page: 1,
+        edited_by_user: true,
+        pos_x: 100,
+        pos_y: 200,
+      },
+    ]);
+
+    const parsed = JSON.parse(serialized) as Array<Record<string, unknown>>;
+    expect(parsed[0]).not.toHaveProperty('edited_by_user');
+    expect(parsed[1]).toMatchObject({ id: 'n2', edited_by_user: true });
+
+    const prompt = buildMergePrompt(serialized, 'Isi dokumen baru');
+    expect(prompt[0]?.content).toContain('edited_by_user');
+    expect(prompt[0]?.content).toContain('extend_detail');
+  });
+
+  it('proteksi penuh edited_by_user: snapshot simpul edit identik sebelum & sesudah apply, merge_into hanya tambah node_sources, add_node & add_link diizinkan', async () => {
+    await createSession('user-1', dbCtx.db, { id: 'sess-prot', title: 'Sesi Proteksi' });
+    await storage.put('sess-prot/d1.txt', new TextEncoder().encode('Materi dasar.'));
+    await createDocument('user-1', dbCtx.db, {
+      id: 'doc-p1',
+      session_id: 'sess-prot',
+      file_name: 'd1.txt',
+      file_type: 'txt',
+      order_no: 1,
+      page_count: 1,
+      storage_path: 'sess-prot/d1.txt',
+    });
+
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-p-before',
+      session_id: 'sess-prot',
+      parent_id: null,
+      label: 'Konsep Diedit Awal',
+      detail: 'Teks buatan pengguna sebelum merge.',
+      level: 0,
+      source_doc_id: 'doc-p1',
+      source_page: 1,
+      edited_by_user: true,
+      pos_x: 120,
+      pos_y: 240,
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-p-after',
+      session_id: 'sess-prot',
+      parent_id: 'node-p-before',
+      label: 'Konsep Akan Diedit',
+      detail: 'Teks awal sebelum user edit.',
+      level: 1,
+      source_doc_id: 'doc-p1',
+      source_page: 1,
+      edited_by_user: false,
+      pos_x: 340,
+      pos_y: 180,
+    });
+
+    await storage.put('sess-prot/d2.txt', new TextEncoder().encode('Materi lanjutan.'));
+    await createDocument('user-1', dbCtx.db, {
+      id: 'doc-p2',
+      session_id: 'sess-prot',
+      file_name: 'd2.txt',
+      file_type: 'txt',
+      order_no: 2,
+      page_count: 1,
+      storage_path: 'sess-prot/d2.txt',
+    });
+
+    const app = makeApp({
+      async generate() {
+        return {
+          text: JSON.stringify({
+            operations: [
+              {
+                type: 'add_node',
+                temp_id: 'm1_child',
+                parent_id: 'node-p-before',
+                label: 'Anak dari Simpul Edit',
+                detail: 'Harus diizinkan.',
+                source: { page: 1 },
+              },
+              {
+                type: 'add_link',
+                from: 'node-p-before',
+                to: 'node-p-after',
+                label: 'berkaitan',
+              },
+              {
+                type: 'merge_into',
+                target_node_id: 'node-p-before',
+                additional_detail: 'Teks tambahan yang tidak boleh menimpa.',
+                source: { page: 1 },
+              },
+              {
+                type: 'extend_detail',
+                node_id: 'node-p-after',
+                additional_detail: 'Tambahan yang harus dilewati setelah diedit.',
+              },
+            ],
+          }),
+          tokens_in: 40,
+          tokens_out: 50,
+          model: 'mock',
+        };
+      },
+    });
+
+    const mergeRes = await app.request('/api/documents/doc-p2/merge', {
+      method: 'POST',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(mergeRes.status).toBe(200);
+    const mergeBody = (await mergeRes.json()) as { draft: { id: string } };
+
+    // Simulasikan pengguna mengedit node-p-after SETELAH draf dibuat tetapi SEBELUM apply
+    await dbCtx.db
+      .update(nodes)
+      .set({
+        label: 'Konsep Diedit Setelah Draft',
+        detail: 'Isi terbaru oleh pengguna.',
+        edited_by_user: true,
+      })
+      .where(eq(nodes.id, 'node-p-after'));
+
+    const beforeRows = await listNodesBySession('user-1', dbCtx.db, 'sess-prot');
+    const beforeSnapshot = new Map(beforeRows.map((n) => [n.id, { ...n }]));
+
+    // Klien mengirim semua indeks termasuk extend_detail (indeks 3) -> server wajib menolaknya
+    const applyRes = await app.request(`/api/merge-drafts/${mergeBody.draft.id}/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ selected_indices: [0, 1, 2, 3] }),
+    });
+    expect(applyRes.status).toBe(200);
+    const applyBody = (await applyRes.json()) as {
+      applied_count: number;
+      created_node_ids: string[];
+      skipped_operations: Array<{ index: number; type: string; reason: string }>;
+    };
+
+    expect(applyBody.applied_count).toBe(3);
+    expect(applyBody.created_node_ids).toHaveLength(1);
+    expect(applyBody.skipped_operations).toHaveLength(1);
+    expect(applyBody.skipped_operations[0]?.index).toBe(3);
+    expect(applyBody.skipped_operations[0]?.type).toBe('extend_detail');
+
+    const afterRows = await listNodesBySession('user-1', dbCtx.db, 'sess-prot');
+    const afterById = new Map(afterRows.map((n) => [n.id, n]));
+
+    // Snapshot seluruh kolom untuk kedua simpul yang diedit harus identik 100%
+    expect(afterById.get('node-p-before')).toEqual(beforeSnapshot.get('node-p-before'));
+    expect(afterById.get('node-p-after')).toEqual(beforeSnapshot.get('node-p-after'));
+
+    // add_node & add_link tetap terbuat
+    expect(
+      afterRows.some((n) => n.label === 'Anak dari Simpul Edit' && n.parent_id === 'node-p-before'),
+    ).toBe(true);
+    const linksAfter = await listLinksBySession('user-1', dbCtx.db, 'sess-prot');
+    expect(
+      linksAfter.some((l) => l.from_node === 'node-p-before' && l.to_node === 'node-p-after'),
+    ).toBe(true);
+
+    // merge_into pada simpul edited_by_user=true tetap menambah node_sources
+    const sourcesAfter = await listNodeSourcesBySession('user-1', dbCtx.db, 'sess-prot');
+    expect(
+      sourcesAfter.some((s) => s.node_id === 'node-p-before' && s.document_id === 'doc-p2'),
+    ).toBe(true);
   });
 });

@@ -12,6 +12,7 @@ export interface RawMapNode {
   level: number;
   source_doc_id?: string;
   source_page?: number;
+  edited_by_user?: boolean;
 }
 
 export interface RawMapLink {

@@ -1,5 +1,5 @@
 import type { ApplyMergeResponse, MergeDraft, MergeOperation } from '@nodus/shared';
-import { Loader2 } from 'lucide-react';
+import { Info, Loader2, Lock } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { RawMapNode } from '@/components/map/layout';
 import { Button } from '@/components/ui/button';
@@ -64,13 +64,19 @@ export function MergePreviewDialog({
     return map;
   }, [operations]);
 
-  const dependency = useMemo(
-    () => computeMergeDependencyState(operations, selectedSet),
-    [operations, selectedSet],
+  const editedNodeIds = useMemo(
+    () => new Set(existingNodes.filter((n) => n.edited_by_user).map((n) => n.id)),
+    [existingNodes],
   );
 
+  const dependency = useMemo(
+    () => computeMergeDependencyState(operations, selectedSet, { editedNodeIds }),
+    [operations, selectedSet, editedNodeIds],
+  );
+
+  const selectableCount = operations.length - dependency.disabledIndices.size;
   const allSelected =
-    operations.length > 0 && dependency.effectiveSelectedIndices.length === operations.length;
+    selectableCount > 0 && dependency.effectiveSelectedIndices.length === selectableCount;
 
   const toggleIndex = (idx: number) => {
     if (dependency.disabledIndices.has(idx) || submitting) {
@@ -199,8 +205,17 @@ export function MergePreviewDialog({
             onChange={toggleAll}
             className="accent-[var(--color-primary-600)]"
           />
-          <span>Pilih semua ({operations.length} operasi)</span>
+          <span>
+            Pilih semua ({dependency.effectiveSelectedIndices.length}/{selectableCount} operasi)
+          </span>
         </label>
+
+        {dependency.disabledIndices.size > 0 ? (
+          <div className="border-border bg-subtle text-muted-foreground flex items-center gap-2 rounded-md border px-3 py-2 text-xs">
+            <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{dependency.disabledIndices.size} operasi dilewati (tidak diterapkan).</span>
+          </div>
+        ) : null}
 
         <div className="max-h-[48vh] space-y-4 overflow-y-auto pr-1">
           {GROUP_META.map((group) => {
@@ -222,6 +237,9 @@ export function MergePreviewDialog({
                     const isDisabled = dependency.disabledIndices.has(index);
                     const isChecked = selectedSet.has(index) && !isDisabled;
                     const disabledReason = dependency.disabledReasons.get(index);
+                    const sourceOnlyNote = dependency.sourceOnlyNotes.get(index);
+                    const noteText = disabledReason ?? sourceOnlyNote;
+                    const noteId = noteText ? `merge-op-note-${index}` : undefined;
 
                     return (
                       <li
@@ -236,6 +254,7 @@ export function MergePreviewDialog({
                             type="checkbox"
                             checked={isChecked}
                             disabled={isDisabled || Boolean(submitting)}
+                            aria-describedby={noteId}
                             onChange={() => toggleIndex(index)}
                             className="mt-0.5 accent-[var(--color-primary-600)]"
                           />
@@ -282,8 +301,18 @@ export function MergePreviewDialog({
                               </>
                             )}
 
-                            {disabledReason ? (
-                              <p className="text-muted-foreground italic">{disabledReason}</p>
+                            {noteText ? (
+                              <p
+                                id={noteId}
+                                className="text-muted-foreground flex items-center gap-1.5 italic"
+                              >
+                                {disabledReason ? (
+                                  <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <Info className="size-3.5 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{noteText}</span>
+                              </p>
                             ) : null}
                           </div>
                         </label>

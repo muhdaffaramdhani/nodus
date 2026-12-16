@@ -52,6 +52,7 @@ export function serializeCompactExistingMap(nodes: readonly NodeRow[]): string {
     id: n.id,
     label: n.label,
     parent_id: n.parent_id,
+    ...(n.edited_by_user ? { edited_by_user: true } : {}),
     detail:
       n.detail.length > DETAIL_SNIPPET_CHARS
         ? `${n.detail.slice(0, DETAIL_SNIPPET_CHARS)}…`
