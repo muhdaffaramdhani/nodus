@@ -15,6 +15,13 @@
       "when": 1797414368672,
       "tag": "0001_stale_liz_osborn",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797414773398,
+      "tag": "0002_dry_red_wolf",
+      "breakpoints": true
     }
   ]
 }

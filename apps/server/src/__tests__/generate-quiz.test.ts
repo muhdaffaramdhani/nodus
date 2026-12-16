@@ -428,4 +428,141 @@ describe('generate-quiz endpoint & service', () => {
     });
     expect(secondCheck.status).toBe(409);
   });
+
+  it('submit-attempt menghitung skor server, idempoten saat bersamaan, menolak check setelah submit, dan mengisolasi user', async () => {
+    const provider: LlmProvider = {
+      async generate() {
+        return {
+          text: JSON.stringify({
+            questions: [
+              {
+                node_id: 'node-r1',
+                type: 'tf',
+                question: 'Soal A untuk submit-attempt.',
+                answer_key: 'true',
+                explanation: 'Penjelasan A.',
+                difficulty: 'easy',
+              },
+              {
+                node_id: 'node-r1',
+                type: 'tf',
+                question: 'Soal B untuk submit-attempt.',
+                answer_key: 'false',
+                explanation: 'Penjelasan B.',
+                difficulty: 'medium',
+              },
+              {
+                node_id: 'node-r1',
+                type: 'tf',
+                question: 'Soal C tidak akan dijawab.',
+                answer_key: 'true',
+                explanation: 'Penjelasan C.',
+                difficulty: 'hard',
+              },
+            ],
+          }),
+          tokens_in: 80,
+          tokens_out: 100,
+          model: 'mock-quiz',
+        };
+      },
+    };
+
+    const app = makeTestApp(provider);
+    const genRes = await app.request('/api/sessions/sess-q1/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ scope: 'all', count: 3 }),
+    });
+    expect(genRes.status).toBe(201);
+    const genBody = (await genRes.json()) as {
+      quiz_id: string;
+      questions: Array<{ id: string }>;
+    };
+
+    // 0 jawaban -> 400
+    const emptySubmit = await app.request(`/api/quizzes/${genBody.quiz_id}/submit-attempt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ score: 100 }),
+    });
+    expect(emptySubmit.status).toBe(400);
+
+    // Jawab soal 1 benar ('true'), soal 2 salah ('true', padahal 'false'), soal 3 dibiarkan kosong
+    await app.request(`/api/quizzes/${genBody.quiz_id}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ question_id: genBody.questions[0]!.id, selected_answer: 'true' }),
+    });
+    await app.request(`/api/quizzes/${genBody.quiz_id}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ question_id: genBody.questions[1]!.id, selected_answer: 'true' }),
+    });
+
+    // User lain ditolak 404 saat submit
+    const otherSubmit = await app.request(`/api/quizzes/${genBody.quiz_id}/submit-attempt`, {
+      method: 'POST',
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(otherSubmit.status).toBe(404);
+
+    // Dua submit bersamaan -> idempoten, menghasilkan attempt_id yang sama
+    const [sub1, sub2] = await Promise.all([
+      app.request(`/api/quizzes/${genBody.quiz_id}/submit-attempt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+        body: JSON.stringify({ score: 100 }),
+      }),
+      app.request(`/api/quizzes/${genBody.quiz_id}/submit-attempt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+        body: JSON.stringify({ score: 100 }),
+      }),
+    ]);
+
+    expect([200, 201]).toContain(sub1.status);
+    expect([200, 201]).toContain(sub2.status);
+
+    const body1 = (await sub1.json()) as {
+      attempt_id: string;
+      score: number;
+      answered_count: number;
+      correct_count: number;
+      total_count: number;
+      wrong_node_ids: string[];
+    };
+    const body2 = (await sub2.json()) as { attempt_id: string };
+
+    expect(body1.attempt_id).toBe(body2.attempt_id);
+    // 1 benar dari 3 total = 33 (mengabaikan score: 100 palsu dari klien)
+    expect(body1.score).toBe(33);
+    expect(body1.answered_count).toBe(2);
+    expect(body1.correct_count).toBe(1);
+    expect(body1.total_count).toBe(3);
+    expect(body1.wrong_node_ids).toEqual(['node-r1']);
+
+    // Check setelah submit ditolak 409
+    const lateCheck = await app.request(`/api/quizzes/${genBody.quiz_id}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ question_id: genBody.questions[2]!.id, selected_answer: 'true' }),
+    });
+    expect(lateCheck.status).toBe(409);
+
+    // GET /api/attempts/:attemptId -> mengembalikan rincian termasuk 'unanswered', dan 404 untuk user-2
+    const getAttemptRes = await app.request(`/api/attempts/${body1.attempt_id}`, {
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(getAttemptRes.status).toBe(200);
+    const attemptDetail = (await getAttemptRes.json()) as {
+      items: Array<{ status: string }>;
+    };
+    expect(attemptDetail.items.map((i) => i.status)).toEqual(['correct', 'wrong', 'unanswered']);
+
+    const otherGetAttempt = await app.request(`/api/attempts/${body1.attempt_id}`, {
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(otherGetAttempt.status).toBe(404);
+  });
 });

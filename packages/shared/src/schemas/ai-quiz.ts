@@ -110,6 +110,48 @@ export const publicQuizQuestionSchema = z.object({
 });
 export type PublicQuizQuestion = z.infer<typeof publicQuizQuestionSchema>;
 
+export const attemptItemStatusSchema = z.enum(['correct', 'wrong', 'unanswered']);
+export type AttemptItemStatus = z.infer<typeof attemptItemStatusSchema>;
+
+export const submitAttemptResponseSchema = z.object({
+  attempt_id: z.string().trim().min(1),
+  quiz_id: z.string().trim().min(1),
+  session_id: z.string().trim().min(1),
+  score: z.number().min(0).max(100),
+  answered_count: z.number().int().min(0),
+  correct_count: z.number().int().min(0),
+  total_count: z.number().int().min(1),
+  wrong_node_ids: z.array(z.string().trim().min(1)),
+});
+export type SubmitAttemptResponse = z.infer<typeof submitAttemptResponseSchema>;
+
+export const attemptResultDetailItemSchema = z.object({
+  question_id: z.string().trim().min(1),
+  node_id: z.string().trim().min(1),
+  type: questionTypeSchema,
+  question: z.string().trim().min(1),
+  options: z.array(z.string().trim().min(1)).nullable(),
+  status: attemptItemStatusSchema,
+  selected_answer: z.string().nullable(),
+  correct_answer: z.string().trim().min(1),
+  explanation: z.string().trim().min(1),
+});
+export type AttemptResultDetailItem = z.infer<typeof attemptResultDetailItemSchema>;
+
+export const attemptResultResponseSchema = z.object({
+  attempt_id: z.string().trim().min(1),
+  quiz_id: z.string().trim().min(1).nullable(),
+  session_id: z.string().trim().min(1),
+  score: z.number().min(0).max(100),
+  answered_count: z.number().int().min(0),
+  correct_count: z.number().int().min(0),
+  total_count: z.number().int().min(0),
+  wrong_node_ids: z.array(z.string().trim().min(1)),
+  created_at: z.string(),
+  items: z.array(attemptResultDetailItemSchema),
+});
+export type AttemptResultResponse = z.infer<typeof attemptResultResponseSchema>;
+
 export function normalizeQuestionText(text: string): string {
   return text
     .normalize('NFD')

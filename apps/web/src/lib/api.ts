@@ -1,8 +1,10 @@
 import type {
+  AttemptResultResponse,
   DocumentFileType,
   DocumentStatus,
   GenerateQuizRequest,
   PublicQuizQuestion,
+  SubmitAttemptResponse,
 } from '@nodus/shared';
 
 export interface SessionItem {
@@ -188,4 +190,14 @@ export async function checkQuizAnswer(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+export async function submitQuizAttempt(quizId: string): Promise<SubmitAttemptResponse> {
+  return requestJson<SubmitAttemptResponse>(`/api/quizzes/${quizId}/submit-attempt`, {
+    method: 'POST',
+  });
+}
+
+export async function getAttemptResult(attemptId: string): Promise<AttemptResultResponse> {
+  return requestJson<AttemptResultResponse>(`/api/attempts/${attemptId}`);
 }

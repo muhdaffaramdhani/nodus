@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { QuizRunner } from '@/components/quiz/QuizRunner';
 import { Button } from '@/components/ui/button';
-import { getQuiz, type GetQuizResponse } from '@/lib/api';
+import { getQuiz, submitQuizAttempt, type GetQuizResponse } from '@/lib/api';
 
 export function QuizPage() {
   const { sessionId, quizId } = useParams<{ sessionId: string; quizId: string }>();
@@ -13,6 +13,8 @@ export function QuizPage() {
   const [quiz, setQuiz] = useState<GetQuizResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const loadQuiz = useCallback(async () => {
     if (!quizId) {
@@ -33,6 +35,22 @@ export function QuizPage() {
   useEffect(() => {
     void loadQuiz();
   }, [loadQuiz]);
+
+  const handleSubmitAttempt = useCallback(async () => {
+    if (!quizId || !sessionId || submitting) {
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const result = await submitQuizAttempt(quizId);
+      void navigate(`/sessions/${sessionId}/results/${result.attempt_id}`);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Gagal mengirim hasil kuis.');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [quizId, sessionId, submitting, navigate]);
 
   const workspaceUrl = sessionId ? `/sessions/${sessionId}` : '/sessions';
 
@@ -78,7 +96,9 @@ export function QuizPage() {
             requestedCount={quiz.requested_count}
             questions={quiz.questions}
             initialCheckedAnswers={quiz.checked_answers}
-            onFinish={() => void navigate(workspaceUrl)}
+            onFinish={handleSubmitAttempt}
+            submitting={submitting}
+            submitError={submitError}
           />
         )}
       </main>
