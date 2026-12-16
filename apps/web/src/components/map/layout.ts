@@ -20,11 +20,18 @@ export interface RawMapLink {
   label: string;
 }
 
+export type NodeSearchState = 'normal' | 'match' | 'active-match' | 'dimmed';
+
 export type ConceptNodeData = {
   label: string;
   level: number;
   detail?: string;
   sourcePage?: number;
+  hasChildren?: boolean;
+  isCollapsed?: boolean;
+  hiddenDescendantsCount?: number;
+  searchState?: NodeSearchState;
+  onToggleCollapse?: (nodeId: string) => void;
 };
 
 export interface LayoutInput {
