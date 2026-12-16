@@ -4,6 +4,7 @@ import { createAdapters, type ModeAdapters } from './adapters/index.js';
 import type { AppEnv } from './config/env.js';
 import type { DatabaseContext } from './db/index.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
+import { createDocumentsRouter } from './routes/documents.js';
 import { createSessionsRouter } from './routes/sessions.js';
 
 export interface AppDependencies {
@@ -45,6 +46,15 @@ export function createApp({ env, db, adapters = createAdapters(env) }: AppDepend
   });
 
   app.route('/api/sessions', createSessionsRouter({ db, storage: adapters.storage }));
+  app.route(
+    '/api',
+    createDocumentsRouter({
+      env,
+      db,
+      storage: adapters.storage,
+      quota: adapters.quota,
+    }),
+  );
 
   app.get('/api/admin/ping', requireAdmin(), (c) => {
     return c.json({ ok: true });

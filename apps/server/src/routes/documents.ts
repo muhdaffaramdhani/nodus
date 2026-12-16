@@ -1,0 +1,150 @@
+import { randomUUID } from 'node:crypto';
+import { formatBytes, sanitizeFileName } from '@nodus/shared';
+import { Hono } from 'hono';
+import type { QuotaPolicy, StorageProvider } from '../adapters/types.js';
+import type { AppEnv } from '../config/env.js';
+import type { DatabaseContext } from '../db/index.js';
+import { detectDocumentTypeFromContent } from '../lib/file-validation.js';
+import type { AppVariables } from '../middleware/auth.js';
+import {
+  createDocument,
+  deleteDocument,
+  getDocumentById,
+  getNextDocumentOrderNo,
+  getSessionById,
+  listDocumentsBySession,
+} from '../repositories/index.js';
+
+export interface DocumentsRouterDeps {
+  env: AppEnv;
+  db: DatabaseContext;
+  storage: StorageProvider;
+  quota: QuotaPolicy;
+}
+
+export function createDocumentsRouter({ env, db, storage, quota }: DocumentsRouterDeps) {
+  const router = new Hono<{ Variables: AppVariables }>();
+
+  router.get('/sessions/:sessionId/documents', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+
+    const session = await getSessionById(userId, db.db, sessionId);
+    if (!session) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    const docs = await listDocumentsBySession(userId, db.db, sessionId);
+    return c.json({
+      documents: docs,
+      limits: {
+        max_upload_bytes: env.MAX_UPLOAD_BYTES,
+        max_upload_pages: env.MAX_UPLOAD_PAGES,
+      },
+    });
+  });
+
+  router.post('/sessions/:sessionId/documents', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+
+    const session = await getSessionById(userId, db.db, sessionId);
+    if (!session) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    const quotaCheck = await quota.checkAndConsume(userId, 'upload');
+    if (!quotaCheck.allowed) {
+      return c.json({ error: quotaCheck.reason ?? 'Kuota unggahan harian telah habis.' }, 429);
+    }
+
+    const body = await c.req.parseBody().catch(() => null);
+    const file = body?.['file'];
+    if (!(file instanceof File)) {
+      return c.json({ error: 'Berkas wajib disertakan pada field "file".' }, 400);
+    }
+
+    if (file.size <= 0) {
+      return c.json({ error: 'File kosong tidak dapat diunggah.' }, 400);
+    }
+
+    if (file.size > env.MAX_UPLOAD_BYTES) {
+      return c.json(
+        { error: `Ukuran file melebihi batas maksimal ${formatBytes(env.MAX_UPLOAD_BYTES)}.` },
+        413,
+      );
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.byteLength === 0) {
+      return c.json({ error: 'File kosong tidak dapat diunggah.' }, 400);
+    }
+    if (bytes.byteLength > env.MAX_UPLOAD_BYTES) {
+      return c.json(
+        { error: `Ukuran file melebihi batas maksimal ${formatBytes(env.MAX_UPLOAD_BYTES)}.` },
+        413,
+      );
+    }
+
+    const detectedType = detectDocumentTypeFromContent(bytes, file.name);
+    if (!detectedType) {
+      return c.json(
+        {
+          error:
+            'Tipe atau isi file tidak valid. Pastikan file adalah PDF, DOCX, PPTX, TXT, atau gambar (PNG/JPG/WEBP) asli.',
+        },
+        400,
+      );
+    }
+
+    const docId = randomUUID();
+    const safeName = sanitizeFileName(file.name);
+    // Nama file asli TIDAK dipakai di storage_path; gunakan UUID untuk mencegah path traversal.
+    const storagePath = `sessions/${sessionId}/${docId}`;
+    await storage.put(storagePath, bytes);
+
+    try {
+      const orderNo = await getNextDocumentOrderNo(userId, db.db, sessionId);
+      const doc = await createDocument(userId, db.db, {
+        id: docId,
+        session_id: sessionId,
+        file_name: safeName,
+        file_type: detectedType,
+        order_no: orderNo,
+        page_count: null,
+        status: 'uploaded',
+        storage_path: storagePath,
+      });
+
+      if (!doc) {
+        await storage.delete(storagePath);
+        return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+      }
+
+      return c.json({ document: doc }, 201);
+    } catch (error) {
+      await storage.delete(storagePath).catch(() => {});
+      throw error;
+    }
+  });
+
+  router.delete('/documents/:documentId', async (c) => {
+    const { userId } = c.get('auth');
+    const documentId = c.req.param('documentId');
+
+    const doc = await getDocumentById(userId, db.db, documentId);
+    if (!doc) {
+      return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
+    }
+
+    const deleted = await deleteDocument(userId, db.db, documentId);
+    if (!deleted) {
+      return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
+    }
+
+    await storage.delete(doc.storage_path).catch(() => {});
+    return c.json({ ok: true });
+  });
+
+  return router;
+}
