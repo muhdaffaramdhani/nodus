@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme {
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+
+  --color-background: var(--color-bg-page);
+  --color-surface: var(--color-bg-surface);
+  --color-subtle: var(--color-bg-subtle);
+
+  --color-foreground: var(--color-text-primary);
+  --color-muted-foreground: var(--color-text-secondary);
+  --color-inverse-foreground: var(--color-text-inverse);
+
+  --color-border: var(--color-border-default);
+  --color-border-strong: var(--color-border-strong);
+
+  --color-primary: var(--color-action-primary);
+  --color-primary-foreground: var(--color-text-inverse);
+  --color-primary-soft-bg: var(--color-status-primary-bg);
+  --color-primary-soft-fg: var(--color-status-primary-fg);
+  --color-primary-soft-border: var(--color-status-primary-border);
+
+  --color-warning-bg: var(--color-status-warning-bg);
+  --color-warning-fg: var(--color-status-warning-fg);
+  --color-warning-border: var(--color-status-warning-border);
+
+  --color-success: var(--color-success-500);
+  --color-info: var(--color-info-500);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-bg-page);
+    color: var(--color-text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
