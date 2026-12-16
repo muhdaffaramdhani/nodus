@@ -66,7 +66,9 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                   <p className="truncate text-sm font-semibold text-foreground">{doc.file_name}</p>
                   <p className="text-xs text-muted-foreground uppercase">
                     {doc.file_type}
-                    {doc.page_count ? ` · ${doc.page_count} halaman` : ''}
+                    {doc.page_count
+                      ? ` · ${doc.file_type === 'txt' || doc.file_type === 'docx' ? '± ' : ''}${doc.page_count} halaman`
+                      : ''}
                   </p>
                 </div>
               </div>

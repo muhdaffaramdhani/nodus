@@ -18,6 +18,13 @@ const envSchema = z
     CORS_ORIGIN: z.string().trim().default('http://localhost:5173'),
     MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(DEFAULT_MAX_UPLOAD_BYTES),
     MAX_UPLOAD_PAGES: z.coerce.number().int().min(1).default(DEFAULT_MAX_UPLOAD_PAGES),
+    CHUNK_TARGET_CHARS: z.coerce.number().int().min(500).default(12_000),
+    CHARS_PER_PAGE: z.coerce.number().int().min(200).default(2_000),
+    MAX_DOCX_UNCOMPRESSED_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1024)
+      .default(50 * 1024 * 1024),
     LLM_MODE: z.enum(['mock', 'live']).default('mock'),
     LLM_BASE_URL: z.string().trim().min(1).default('https://api.openai.com/v1'),
     LLM_API_KEY: optionalTrimmedString,
