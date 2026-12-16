@@ -30,6 +30,7 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
               ? 'border-2 border-primary bg-primary-soft-bg text-foreground shadow-md'
               : 'border-border bg-surface text-foreground shadow-sm',
         isActiveMatch && 'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
+        isRoot && selected && !isMatch && 'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
         isDimmed && 'opacity-40',
       )}
     >

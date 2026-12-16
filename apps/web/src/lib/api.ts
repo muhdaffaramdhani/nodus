@@ -105,3 +105,32 @@ export async function deleteDocument(documentId: string): Promise<void> {
     method: 'DELETE',
   });
 }
+
+export interface MapNodeItem {
+  id: string;
+  session_id: string;
+  parent_id: string | null;
+  label: string;
+  detail: string;
+  level: number;
+  source_doc_id: string;
+  source_page: number;
+  edited_by_user: boolean;
+}
+
+export interface MapLinkItem {
+  id: string;
+  session_id: string;
+  from_node: string;
+  to_node: string;
+  label: string;
+}
+
+export interface SessionMapResponse {
+  nodes: MapNodeItem[];
+  links: MapLinkItem[];
+}
+
+export async function getSessionMap(sessionId: string): Promise<SessionMapResponse> {
+  return requestJson<SessionMapResponse>(`/api/sessions/${sessionId}/map`);
+}

@@ -19,6 +19,7 @@ import {
   type NodeSearchState,
 } from './layout';
 import { MapToolbar } from './MapToolbar';
+import { computeRevealUpdate } from './node-details';
 
 // Didefinisikan di luar komponen agar referensi tidak berubah antar-render
 const nodeTypes: NodeTypes = {
@@ -29,9 +30,11 @@ const SEARCH_DEBOUNCE_MS = 200;
 
 export interface MapCanvasProps {
   data: LayoutInput;
+  selectedNodeId?: string | null;
+  onSelectNode?: (nodeId: string | null) => void;
 }
 
-export function MapCanvas({ data }: MapCanvasProps) {
+export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanvasProps) {
   const graphIndex = useMemo(() => buildGraphIndex(data.nodes), [data.nodes]);
 
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
@@ -41,6 +44,8 @@ export function MapCanvas({ data }: MapCanvasProps) {
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const reactFlowRef = useRef<ReactFlowInstance<Node<ConceptNodeData>> | null>(null);
+  const lastCanvasClickRef = useRef<string | null>(null);
+  const pendingFocusNodeIdRef = useRef<string | null>(null);
 
   // Reset state interaksi saat dataset peta berganti
   useEffect(() => {
@@ -49,6 +54,8 @@ export function MapCanvas({ data }: MapCanvasProps) {
     setSearchInput('');
     setDebouncedQuery('');
     setActiveMatchIndex(0);
+    lastCanvasClickRef.current = null;
+    pendingFocusNodeIdRef.current = null;
   }, [data, graphIndex.maxLevel]);
 
   useEffect(() => {
@@ -59,6 +66,39 @@ export function MapCanvas({ data }: MapCanvasProps) {
   }, [searchInput]);
 
   const effectiveDetailLevel = Math.min(detailLevel, Math.max(1, graphIndex.maxLevel));
+
+  // Saat simpul dipilih dari luar kanvas (chip Sub-konsep, Konsep Terkait, atau Breadcrumb),
+  // buka leluhurnya secara permanen, naikkan level detail seperlunya, dan tandai untuk difokuskan.
+  useEffect(() => {
+    if (!selectedNodeId) {
+      lastCanvasClickRef.current = null;
+      return;
+    }
+
+    if (lastCanvasClickRef.current === selectedNodeId) {
+      lastCanvasClickRef.current = null;
+      return;
+    }
+
+    const { nextCollapsedIds, nextDetailLevel } = computeRevealUpdate(
+      graphIndex.nodeById,
+      selectedNodeId,
+      collapsedIds,
+      effectiveDetailLevel,
+    );
+
+    if (
+      nextCollapsedIds.size !== collapsedIds.size ||
+      [...collapsedIds].some((id) => !nextCollapsedIds.has(id))
+    ) {
+      setCollapsedIds(nextCollapsedIds);
+    }
+    if (nextDetailLevel !== effectiveDetailLevel) {
+      setDetailLevel(nextDetailLevel);
+    }
+
+    pendingFocusNodeIdRef.current = selectedNodeId;
+  }, [selectedNodeId, graphIndex.nodeById, collapsedIds, effectiveDetailLevel]);
 
   const filtered = useMemo(
     () =>
@@ -172,6 +212,7 @@ export function MapCanvas({ data }: MapCanvasProps) {
 
       return {
         ...node,
+        selected: node.id === selectedNodeId,
         data: {
           ...node.data,
           hasChildren,
@@ -189,6 +230,7 @@ export function MapCanvas({ data }: MapCanvasProps) {
     filtered.hasActiveSearch,
     activeMatchId,
     matchedSet,
+    selectedNodeId,
     collapsedIds,
     handleToggleCollapse,
   ]);
@@ -209,6 +251,25 @@ export function MapCanvas({ data }: MapCanvasProps) {
       maxZoom: 1.15,
     });
   }, [activeMatchId, nodes]);
+
+  // Geser viewport kanvas ke simpul tujuan saat dipilih lewat chip di NodePanel
+  useEffect(() => {
+    const focusId = pendingFocusNodeIdRef.current;
+    if (!focusId || !reactFlowRef.current) {
+      return;
+    }
+    const targetExists = nodes.some((n) => n.id === focusId);
+    if (!targetExists) {
+      return;
+    }
+    pendingFocusNodeIdRef.current = null;
+    void reactFlowRef.current.fitView({
+      nodes: [{ id: focusId }],
+      duration: 300,
+      padding: 0.45,
+      maxZoom: 1.15,
+    });
+  }, [nodes]);
 
   return (
     <div
@@ -237,6 +298,13 @@ export function MapCanvas({ data }: MapCanvasProps) {
         nodeTypes={nodeTypes}
         onInit={(instance) => {
           reactFlowRef.current = instance;
+        }}
+        onNodeClick={(_event, node) => {
+          lastCanvasClickRef.current = node.id;
+          onSelectNode?.(node.id);
+        }}
+        onPaneClick={() => {
+          onSelectNode?.(null);
         }}
         fitView
         fitViewOptions={{ padding: 0.2 }}

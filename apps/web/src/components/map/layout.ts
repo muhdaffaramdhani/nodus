@@ -10,6 +10,7 @@ export interface RawMapNode {
   label: string;
   detail?: string;
   level: number;
+  source_doc_id?: string;
   source_page?: number;
 }
 

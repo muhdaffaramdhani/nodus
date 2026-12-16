@@ -9,6 +9,8 @@ import {
   deleteSession,
   getSessionById,
   listDocumentsBySession,
+  listLinksBySession,
+  listNodesBySession,
   listSessionsWithStats,
   renameSession,
 } from '../repositories/index.js';
@@ -66,6 +68,20 @@ export function createSessionsRouter({ db, storage }: SessionsRouterDeps) {
       return c.json({ error: 'Sesi tidak ditemukan' }, 404);
     }
     return c.json({ session });
+  });
+
+  router.get('/:sessionId/map', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+    const session = await getSessionById(userId, db.db, sessionId);
+    if (!session) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+    const [nodes, links] = await Promise.all([
+      listNodesBySession(userId, db.db, sessionId),
+      listLinksBySession(userId, db.db, sessionId),
+    ]);
+    return c.json({ nodes, links });
   });
 
   router.patch('/:sessionId', async (c) => {
