@@ -3,6 +3,7 @@ import type { AppDatabase } from '../db/index.js';
 import { transitionDocumentStatus } from '../repositories/index.js';
 import { DEFAULT_CHARS_PER_PAGE, DEFAULT_CHUNK_TARGET_CHARS, chunkSections } from './chunker.js';
 import { DEFAULT_MAX_DOCX_UNCOMPRESSED_BYTES, extractDocxSections } from './docx.js';
+import { extractPptxDocument } from './pptx.js';
 import { extractTxtSections } from './txt.js';
 import { ExtractionError, type ExtractionResult } from './types.js';
 
@@ -14,10 +15,18 @@ export interface ExtractTextOptions {
 }
 
 export async function extractTextDocument(
-  fileType: 'txt' | 'docx',
+  fileType: 'txt' | 'docx' | 'pptx',
   bytes: Uint8Array,
   options: ExtractTextOptions = {},
 ): Promise<ExtractionResult> {
+  if (fileType === 'pptx') {
+    return extractPptxDocument(bytes, {
+      maxPages: options.maxPages,
+      chunkTargetChars: options.chunkTargetChars,
+      maxUncompressedBytes: options.maxDocxUncompressedBytes,
+    });
+  }
+
   const sections =
     fileType === 'txt'
       ? extractTxtSections(bytes)
@@ -50,13 +59,13 @@ export async function extractTextDocument(
 }
 
 /**
- * Menjalankan ekstraksi TXT/DOCX dengan transisi status terpusat (uploaded -> processing -> failed jika error).
+ * Menjalankan ekstraksi TXT/DOCX/PPTX dengan transisi status terpusat (uploaded -> processing -> failed jika error).
  */
 export async function extractDocumentWithStatus(
   userId: string,
   db: AppDatabase,
   documentId: string,
-  fileType: 'txt' | 'docx',
+  fileType: 'txt' | 'docx' | 'pptx',
   bytes: Uint8Array,
   env: AppEnv,
 ): Promise<ExtractionResult> {
@@ -80,4 +89,6 @@ export async function extractDocumentWithStatus(
 export * from './types.js';
 export * from './txt.js';
 export * from './docx.js';
+export * from './pptx.js';
+export * from './multimodal.js';
 export * from './chunker.js';
