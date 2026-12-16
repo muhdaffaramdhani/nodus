@@ -130,6 +130,7 @@ export async function updateNodeByUser(
     nodeId: string;
     label?: string;
     detail?: string;
+    edited_by_user?: boolean;
   },
 ): Promise<NodeRow | null> {
   const existing = await db
@@ -149,7 +150,7 @@ export async function updateNodeByUser(
     .set({
       ...(input.label !== undefined ? { label: input.label } : {}),
       ...(input.detail !== undefined ? { detail: input.detail } : {}),
-      edited_by_user: true,
+      edited_by_user: input.edited_by_user ?? true,
     })
     .where(and(eq(nodes.id, current.id), eq(nodes.user_id, userId)))
     .returning();

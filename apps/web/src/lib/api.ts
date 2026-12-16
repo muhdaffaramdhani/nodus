@@ -1,6 +1,7 @@
 import type {
   ApplyMergeResponse,
   AttemptResultResponse,
+  BatchPositionsRequest,
   CreateLinkRequest,
   CreateNodeRequest,
   DeleteDocumentPreviewResponse,
@@ -15,6 +16,8 @@ import type {
   MoveNodePositionRequest,
   PublicQuizQuestion,
   ResetLayoutResponse,
+  RestoreSubtreeRequest,
+  RestoreSubtreeResponse,
   RetryWrongResponse,
   SubmitAttemptResponse,
   UpdateNodeRequest,
@@ -155,10 +158,34 @@ export async function getDeleteNodePreview(nodeId: string): Promise<DeleteNodePr
   return requestJson<DeleteNodePreviewResponse>(`/api/nodes/${nodeId}/delete-preview`);
 }
 
-export async function deleteNode(nodeId: string): Promise<DeleteNodeResponse> {
-  return requestJson<DeleteNodeResponse>(`/api/nodes/${nodeId}`, {
+export async function deleteNode(nodeId: string, opId?: string): Promise<DeleteNodeResponse> {
+  const qs = opId ? `?op_id=${encodeURIComponent(opId)}` : '';
+  return requestJson<DeleteNodeResponse>(`/api/nodes/${nodeId}${qs}`, {
     method: 'DELETE',
   });
+}
+
+export async function restoreSubtree(
+  sessionId: string,
+  payload: RestoreSubtreeRequest,
+): Promise<RestoreSubtreeResponse> {
+  return requestJson<RestoreSubtreeResponse>(`/api/sessions/${sessionId}/restore-subtree`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateBatchPositions(
+  sessionId: string,
+  payload: BatchPositionsRequest,
+): Promise<{ ok: true; updated_count: number }> {
+  return requestJson<{ ok: true; updated_count: number }>(
+    `/api/sessions/${sessionId}/positions-batch`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export async function updateNodePosition(
@@ -189,8 +216,9 @@ export async function createManualLink(
   return body.link;
 }
 
-export async function deleteManualLink(linkId: string): Promise<DeleteLinkResponse> {
-  return requestJson<DeleteLinkResponse>(`/api/links/${linkId}`, {
+export async function deleteManualLink(linkId: string, opId?: string): Promise<DeleteLinkResponse> {
+  const qs = opId ? `?op_id=${encodeURIComponent(opId)}` : '';
+  return requestJson<DeleteLinkResponse>(`/api/links/${linkId}${qs}`, {
     method: 'DELETE',
   });
 }
@@ -205,6 +233,8 @@ export interface MapNodeItem {
   source_doc_id: string | null;
   source_page: number | null;
   edited_by_user: boolean;
+  pos_x: number;
+  pos_y: number;
 }
 
 export interface MapLinkItem {

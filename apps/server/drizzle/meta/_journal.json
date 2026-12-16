@@ -57,6 +57,13 @@
       "when": 1797423391090,
       "tag": "0007_dapper_sue_storm",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797424002216,
+      "tag": "0008_stale_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }
