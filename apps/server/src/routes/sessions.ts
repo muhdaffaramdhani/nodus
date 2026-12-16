@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { MAX_IMPORT_JSON_BYTES, validateMapExportPayload } from '@nodus/shared';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { StorageProvider } from '../adapters/types.js';
@@ -8,6 +9,7 @@ import {
   createSession,
   deleteSession,
   getSessionById,
+  importSessionFromJsonInTransaction,
   listDocumentsBySession,
   listLinksBySession,
   listNodesBySession,
@@ -59,6 +61,30 @@ export function createSessionsRouter({ db, storage }: SessionsRouterDeps) {
       },
       201,
     );
+  });
+
+  router.post('/import-json', async (c) => {
+    const rawBuffer = await c.req.arrayBuffer();
+    if (rawBuffer.byteLength > MAX_IMPORT_JSON_BYTES) {
+      return c.json({ error: 'Ukuran berkas melebihi batas maksimal 2 MB.' }, 413);
+    }
+
+    const rawText = new TextDecoder('utf-8', { fatal: false }).decode(rawBuffer);
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawText);
+    } catch {
+      return c.json({ error: 'Berkas bukan JSON yang valid.' }, 400);
+    }
+
+    const validated = validateMapExportPayload(parsedJson);
+    if (!validated.success) {
+      return c.json({ error: validated.error, code: validated.code }, 400);
+    }
+
+    const { userId } = c.get('auth');
+    const result = await importSessionFromJsonInTransaction(userId, db.db, validated.data);
+    return c.json(result, 201);
   });
 
   router.get('/:sessionId', async (c) => {

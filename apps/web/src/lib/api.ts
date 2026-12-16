@@ -12,6 +12,7 @@ import type {
   DocumentFileType,
   DocumentStatus,
   GenerateQuizRequest,
+  ImportMapResponse,
   MergeDraft,
   MoveNodePositionRequest,
   PublicQuizQuestion,
@@ -91,6 +92,17 @@ export async function renameSession(sessionId: string, title: string): Promise<S
 export async function deleteSession(sessionId: string): Promise<void> {
   await requestJson<{ ok: boolean }>(`/api/sessions/${sessionId}`, {
     method: 'DELETE',
+  });
+}
+
+export async function importSessionFromJson(rawJsonText: string): Promise<
+  ImportMapResponse & {
+    session: ImportMapResponse['session'] & { document_count: number; node_count: number };
+  }
+> {
+  return requestJson(`/api/sessions/import-json`, {
+    method: 'POST',
+    body: rawJsonText,
   });
 }
 
