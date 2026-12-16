@@ -24,5 +24,22 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['apps/server/src/app.ts', 'apps/server/src/routes/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['drizzle-orm', 'drizzle-orm/*', '**/db/schema', '**/db/schema.js'],
+              message:
+                'Route handler dilarang mengimpor Drizzle/schema langsung; gunakan layer repositories/ dengan userId.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   eslintConfigPrettier,
 );

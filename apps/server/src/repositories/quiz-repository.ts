@@ -1,0 +1,204 @@
+import type { AttemptAnswer } from '@nodus/shared';
+import { and, desc, eq } from 'drizzle-orm';
+import type { AppDatabase } from '../db/index.js';
+import { attempts, questions, sessions } from '../db/schema.js';
+import { isSessionOwnedByUser } from './ownership.js';
+
+export type QuestionRow = typeof questions.$inferSelect;
+export type AttemptRow = typeof attempts.$inferSelect;
+
+export interface CreateQuestionInput {
+  id: string;
+  session_id: string;
+  node_id: string;
+  type: string;
+  question: string;
+  options: string[] | null;
+  answer_key: string;
+  explanation: string;
+  difficulty: string;
+}
+
+export interface CreateAttemptInput {
+  id: string;
+  session_id: string;
+  score: number;
+  answers: AttemptAnswer[];
+}
+
+export async function createQuestion(
+  userId: string,
+  db: AppDatabase,
+  input: CreateQuestionInput,
+): Promise<QuestionRow | null> {
+  if (!(await isSessionOwnedByUser(userId, db, input.session_id))) {
+    return null;
+  }
+
+  const rows = await db
+    .insert(questions)
+    .values({
+      id: input.id,
+      user_id: userId,
+      session_id: input.session_id,
+      node_id: input.node_id,
+      type: input.type,
+      question: input.question,
+      options: input.options,
+      answer_key: input.answer_key,
+      explanation: input.explanation,
+      difficulty: input.difficulty,
+    })
+    .returning();
+  return rows[0] ?? null;
+}
+
+export async function listQuestionsBySession(
+  userId: string,
+  db: AppDatabase,
+  sessionId: string,
+): Promise<QuestionRow[]> {
+  const rows = await db
+    .select({ q: questions })
+    .from(questions)
+    .innerJoin(sessions, eq(questions.session_id, sessions.id))
+    .where(
+      and(
+        eq(questions.session_id, sessionId),
+        eq(sessions.user_id, userId),
+        eq(questions.user_id, userId),
+      ),
+    );
+  return rows.map((r) => r.q);
+}
+
+export async function getQuestionById(
+  userId: string,
+  db: AppDatabase,
+  questionId: string,
+): Promise<QuestionRow | null> {
+  const rows = await db
+    .select({ q: questions })
+    .from(questions)
+    .innerJoin(sessions, eq(questions.session_id, sessions.id))
+    .where(
+      and(
+        eq(questions.id, questionId),
+        eq(sessions.user_id, userId),
+        eq(questions.user_id, userId),
+      ),
+    )
+    .limit(1);
+  return rows[0]?.q ?? null;
+}
+
+export async function updateQuestionText(
+  userId: string,
+  db: AppDatabase,
+  questionId: string,
+  questionText: string,
+): Promise<QuestionRow | null> {
+  const existing = await getQuestionById(userId, db, questionId);
+  if (!existing) {
+    return null;
+  }
+
+  const rows = await db
+    .update(questions)
+    .set({ question: questionText })
+    .where(and(eq(questions.id, questionId), eq(questions.user_id, userId)))
+    .returning();
+  return rows[0] ?? null;
+}
+
+export async function deleteQuestion(
+  userId: string,
+  db: AppDatabase,
+  questionId: string,
+): Promise<boolean> {
+  const existing = await getQuestionById(userId, db, questionId);
+  if (!existing) {
+    return false;
+  }
+
+  const rows = await db
+    .delete(questions)
+    .where(and(eq(questions.id, questionId), eq(questions.user_id, userId)))
+    .returning();
+  return rows.length > 0;
+}
+
+export async function createAttempt(
+  userId: string,
+  db: AppDatabase,
+  input: CreateAttemptInput,
+): Promise<AttemptRow | null> {
+  if (!(await isSessionOwnedByUser(userId, db, input.session_id))) {
+    return null;
+  }
+
+  const rows = await db
+    .insert(attempts)
+    .values({
+      id: input.id,
+      user_id: userId,
+      session_id: input.session_id,
+      score: input.score,
+      answers: input.answers,
+    })
+    .returning();
+  return rows[0] ?? null;
+}
+
+export async function listAttemptsBySession(
+  userId: string,
+  db: AppDatabase,
+  sessionId: string,
+): Promise<AttemptRow[]> {
+  const rows = await db
+    .select({ attempt: attempts })
+    .from(attempts)
+    .innerJoin(sessions, eq(attempts.session_id, sessions.id))
+    .where(
+      and(
+        eq(attempts.session_id, sessionId),
+        eq(sessions.user_id, userId),
+        eq(attempts.user_id, userId),
+      ),
+    )
+    .orderBy(desc(attempts.created_at));
+  return rows.map((r) => r.attempt);
+}
+
+export async function getAttemptById(
+  userId: string,
+  db: AppDatabase,
+  attemptId: string,
+): Promise<AttemptRow | null> {
+  const rows = await db
+    .select({ attempt: attempts })
+    .from(attempts)
+    .innerJoin(sessions, eq(attempts.session_id, sessions.id))
+    .where(
+      and(eq(attempts.id, attemptId), eq(sessions.user_id, userId), eq(attempts.user_id, userId)),
+    )
+    .limit(1);
+  return rows[0]?.attempt ?? null;
+}
+
+export async function deleteAttempt(
+  userId: string,
+  db: AppDatabase,
+  attemptId: string,
+): Promise<boolean> {
+  const existing = await getAttemptById(userId, db, attemptId);
+  if (!existing) {
+    return false;
+  }
+
+  const rows = await db
+    .delete(attempts)
+    .where(and(eq(attempts.id, attemptId), eq(attempts.user_id, userId)))
+    .returning();
+  return rows.length > 0;
+}
