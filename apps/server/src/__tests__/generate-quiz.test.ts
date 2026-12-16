@@ -564,5 +564,94 @@ describe('generate-quiz endpoint & service', () => {
       headers: { 'x-test-user': 'user-2' },
     });
     expect(otherGetAttempt.status).toBe(404);
+
+    // retry-wrong: idempoten saat dipanggil ulang, hanya menyalin soal salah (Soal B), tanpa answer_key/explanation
+    const usageBefore = await dbCtx.db.select().from(usageLog);
+    const [retry1, retry2] = await Promise.all([
+      app.request(`/api/attempts/${body1.attempt_id}/retry-wrong`, {
+        method: 'POST',
+        headers: { 'x-test-user': 'user-1' },
+      }),
+      app.request(`/api/attempts/${body1.attempt_id}/retry-wrong`, {
+        method: 'POST',
+        headers: { 'x-test-user': 'user-1' },
+      }),
+    ]);
+
+    expect([200, 201]).toContain(retry1.status);
+    expect([200, 201]).toContain(retry2.status);
+    const retryBody1 = (await retry1.json()) as {
+      quiz_id: string;
+      generated_count: number;
+      questions: Array<Record<string, unknown>>;
+    };
+    const retryBody2 = (await retry2.json()) as { quiz_id: string };
+    expect(retryBody1.quiz_id).toBe(retryBody2.quiz_id);
+    expect(retryBody1.generated_count).toBe(1);
+    expect(retryBody1.questions[0]?.question).toBe('Soal B untuk submit-attempt.');
+    expect(retryBody1.questions[0]).not.toHaveProperty('answer_key');
+    expect(retryBody1.questions[0]).not.toHaveProperty('explanation');
+
+    // Tidak menambah usage_log
+    const usageAfter = await dbCtx.db.select().from(usageLog);
+    expect(usageAfter).toHaveLength(usageBefore.length);
+
+    // User lain ditolak 404 pada retry-wrong
+    const otherRetry = await app.request(`/api/attempts/${body1.attempt_id}/retry-wrong`, {
+      method: 'POST',
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(otherRetry.status).toBe(404);
+  });
+
+  it('focus_weak_nodes memprioritaskan dan menandai simpul yang sering salah di prompt', async () => {
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-strong',
+      session_id: 'sess-q1',
+      parent_id: 'node-r1',
+      label: 'Konsep Kuat',
+      detail: 'Sudah dikuasai.',
+      level: 1,
+      source_doc_id: 'doc-q1',
+      source_page: 2,
+    });
+
+    const spyProvider = vi.fn(async (req: LlmCompletionRequest) => {
+      const userPrompt = String(req.messages[1]?.content ?? '');
+      const docMatch = userPrompt.match(/<dokumen>\s*([\s\S]*?)\s*<\/dokumen>/);
+      const nodesInPrompt = JSON.parse(docMatch?.[1] ?? '[]') as Array<{
+        id: string;
+        priority?: string;
+      }>;
+      // node-r1 memiliki jawaban salah pada tes sebelumnya -> harus di urutan pertama & bertanda sering_salah
+      expect(nodesInPrompt[0]?.id).toBe('node-r1');
+      expect(nodesInPrompt[0]?.priority).toBe('sering_salah');
+
+      return {
+        text: JSON.stringify({
+          questions: [
+            {
+              node_id: 'node-r1',
+              type: 'tf',
+              question: 'Soal fokus simpul lemah yang baru.',
+              answer_key: 'true',
+              explanation: 'Penjelasan.',
+              difficulty: 'medium',
+            },
+          ],
+        }),
+        tokens_in: 40,
+        tokens_out: 40,
+        model: 'mock-quiz',
+      };
+    });
+
+    const app = makeTestApp({ generate: spyProvider });
+    const res = await app.request('/api/sessions/sess-q1/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ scope: 'all', count: 1, focus_weak_nodes: true }),
+    });
+    expect(res.status).toBe(201);
   });
 });

@@ -152,6 +152,14 @@ export const attemptResultResponseSchema = z.object({
 });
 export type AttemptResultResponse = z.infer<typeof attemptResultResponseSchema>;
 
+export const retryWrongResponseSchema = z.object({
+  quiz_id: z.string().trim().min(1),
+  requested_count: z.number().int().min(1),
+  generated_count: z.number().int().min(1),
+  questions: z.array(publicQuizQuestionSchema),
+});
+export type RetryWrongResponse = z.infer<typeof retryWrongResponseSchema>;
+
 export function normalizeQuestionText(text: string): string {
   return text
     .normalize('NFD')

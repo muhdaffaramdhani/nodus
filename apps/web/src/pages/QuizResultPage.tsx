@@ -4,15 +4,17 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  MapPin,
   MinusCircle,
   RefreshCw,
+  RotateCcw,
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Button } from '@/components/ui/button';
-import { getAttemptResult } from '@/lib/api';
+import { getAttemptResult, retryWrongQuestions } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 function formatOptionLabel(item: AttemptResultDetailItem, value: string | null): string {
@@ -32,6 +34,8 @@ export function QuizResultPage() {
   const [result, setResult] = useState<AttemptResultResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
 
   const loadResult = useCallback(async () => {
     if (!attemptId) {
@@ -54,6 +58,22 @@ export function QuizResultPage() {
   }, [loadResult]);
 
   const workspaceUrl = sessionId ? `/sessions/${sessionId}` : '/sessions';
+
+  const handleRetryWrong = useCallback(async () => {
+    if (!attemptId || !sessionId || retrying) {
+      return;
+    }
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      const retryRes = await retryWrongQuestions(attemptId);
+      void navigate(`/sessions/${sessionId}/quiz/${retryRes.quiz_id}`);
+    } catch (err) {
+      setRetryError(err instanceof Error ? err.message : 'Gagal menyiapkan kuis ulang.');
+    } finally {
+      setRetrying(false);
+    }
+  }, [attemptId, sessionId, retrying, navigate]);
 
   const wrongCount = result ? result.items.filter((item) => item.status === 'wrong').length : 0;
   const unansweredCount = result
@@ -123,6 +143,45 @@ export function QuizResultPage() {
                   {unansweredCount > 0 ? `, ${unansweredCount} tidak dijawab` : ''}
                 </p>
               </div>
+
+              {wrongCount > 0 ? (
+                <div className="flex w-full flex-col gap-2.5">
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={retrying}
+                    onClick={() => void handleRetryWrong()}
+                  >
+                    {retrying ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        <span>Menyiapkan soal…</span>
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw className="size-4" aria-hidden="true" />
+                        <span>Ulangi soal yang salah</span>
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() =>
+                      void navigate(`${workspaceUrl}?highlightAttempt=${result.attempt_id}`)
+                    }
+                  >
+                    <MapPin className="size-4" aria-hidden="true" />
+                    <span>Lihat di peta</span>
+                  </Button>
+                  {retryError ? (
+                    <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                      {retryError}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <Button
                 type="button"

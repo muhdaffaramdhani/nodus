@@ -138,4 +138,27 @@ describe('graph-filter', () => {
     });
     expect(layout.nodes.length).toBe(filtered.visibleNodes.length);
   });
+
+  it('membuka leluhur simpul sorotan kuis secara sementara dan mengabaikan simpul terhapus', () => {
+    const index = buildGraphIndex(SAMPLE_TREE.nodes);
+    const highlighted = computeVisibleGraph(SAMPLE_TREE, index, {
+      collapsedIds: new Set(['n1']),
+      detailLevel: 1,
+      searchQuery: '',
+      highlightedNodeIds: new Set(['n1b1', 'simpul-sudah-terhapus']),
+    });
+
+    expect(highlighted.visibleHighlightedIds).toEqual(['n1b1']);
+    expect(highlighted.visibleNodes.map((n) => n.id)).toContain('n1b1');
+    expect(highlighted.visibleNodes.map((n) => n.id)).toContain('n1b');
+
+    // Setelah sorotan dibersihkan, cabang kembali collapsed/terbatas seperti semula
+    const cleared = computeVisibleGraph(SAMPLE_TREE, index, {
+      collapsedIds: new Set(['n1']),
+      detailLevel: 1,
+      searchQuery: '',
+    });
+    expect(cleared.visibleHighlightedIds).toEqual([]);
+    expect(cleared.visibleNodes.map((n) => n.id)).toEqual(['root', 'n1', 'n2']);
+  });
 });

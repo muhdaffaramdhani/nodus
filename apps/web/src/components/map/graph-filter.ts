@@ -12,6 +12,7 @@ export interface FilterOptions {
   collapsedIds: ReadonlySet<string>;
   detailLevel: number;
   searchQuery: string;
+  highlightedNodeIds?: ReadonlySet<string>;
 }
 
 export interface FilteredGraphResult {
@@ -21,7 +22,9 @@ export interface FilteredGraphResult {
   hiddenDescendantsById: ReadonlyMap<string, number>;
   /** Daftar ID simpul yang cocok dengan query pencarian, dalam urutan kemunculan di input. */
   matchedIds: string[];
-  /** True jika cabang dibuka sementara oleh pencarian di atas state collapse/level detail. */
+  /** Daftar ID simpul sorotan kuis yang masih ada di graf saat ini (simpul terhapus diabaikan). */
+  visibleHighlightedIds: string[];
+  /** True jika pencarian sedang aktif. */
   hasActiveSearch: boolean;
 }
 
@@ -135,9 +138,18 @@ export function computeVisibleGraph(
   const hasActiveSearch = normalizeSearchText(options.searchQuery).length > 0;
   const matchedIds = hasActiveSearch ? findSearchMatches(input.nodes, options.searchQuery) : [];
 
+  const visibleHighlightedIds: string[] = [];
+  if (options.highlightedNodeIds) {
+    for (const id of options.highlightedNodeIds) {
+      if (index.nodeById.has(id)) {
+        visibleHighlightedIds.push(id);
+      }
+    }
+  }
+
   const forcedVisibleIds = new Set<string>();
-  for (const matchId of matchedIds) {
-    let cursor: string | null = matchId;
+  const addAncestorsToForced = (targetId: string) => {
+    let cursor: string | null = targetId;
     while (cursor !== null) {
       if (forcedVisibleIds.has(cursor)) {
         break;
@@ -145,6 +157,13 @@ export function computeVisibleGraph(
       forcedVisibleIds.add(cursor);
       cursor = index.nodeById.get(cursor)?.parent_id ?? null;
     }
+  };
+
+  for (const matchId of matchedIds) {
+    addAncestorsToForced(matchId);
+  }
+  for (const highlightId of visibleHighlightedIds) {
+    addAncestorsToForced(highlightId);
   }
 
   const visibleIdSet = new Set<string>();
@@ -215,6 +234,7 @@ export function computeVisibleGraph(
     visibleLinks,
     hiddenDescendantsById,
     matchedIds,
+    visibleHighlightedIds,
     hasActiveSearch,
   };
 }

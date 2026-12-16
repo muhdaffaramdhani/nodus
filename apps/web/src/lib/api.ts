@@ -4,6 +4,7 @@ import type {
   DocumentStatus,
   GenerateQuizRequest,
   PublicQuizQuestion,
+  RetryWrongResponse,
   SubmitAttemptResponse,
 } from '@nodus/shared';
 
@@ -200,4 +201,10 @@ export async function submitQuizAttempt(quizId: string): Promise<SubmitAttemptRe
 
 export async function getAttemptResult(attemptId: string): Promise<AttemptResultResponse> {
   return requestJson<AttemptResultResponse>(`/api/attempts/${attemptId}`);
+}
+
+export async function retryWrongQuestions(attemptId: string): Promise<RetryWrongResponse> {
+  return requestJson<RetryWrongResponse>(`/api/attempts/${attemptId}/retry-wrong`, {
+    method: 'POST',
+  });
 }

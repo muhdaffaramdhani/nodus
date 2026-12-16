@@ -1,7 +1,7 @@
 import { DEFAULT_MAX_UPLOAD_BYTES } from '@nodus/shared';
 import { ArrowLeft, FileText, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -23,9 +23,11 @@ import {
 import { useSessionPolling } from '@/hooks/useSessionPolling';
 import {
   deleteDocument,
+  getAttemptResult,
   getSession,
   getSessionMap,
   listDocuments,
+  retryWrongQuestions,
   uploadDocument,
   type DocumentItem,
   type SessionItem,
@@ -33,6 +35,8 @@ import {
 
 export function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const highlightAttemptId = searchParams.get('highlightAttempt');
   const navigate = useNavigate();
   const [session, setSession] = useState<SessionItem | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -46,6 +50,8 @@ export function SessionDetailPage() {
   const [draftDismissed, setDraftDismissed] = useState(false);
   const [quizSetupOpen, setQuizSetupOpen] = useState(false);
   const [quizTargetNodeId, setQuizTargetNodeId] = useState<string | null>(null);
+  const [highlightedWrongNodeIds, setHighlightedWrongNodeIds] = useState<string[]>([]);
+  const [retryingWrong, setRetryingWrong] = useState(false);
 
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
@@ -89,6 +95,53 @@ export function SessionDetailPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!highlightAttemptId || !sessionId) {
+      setHighlightedWrongNodeIds([]);
+      return;
+    }
+
+    let cancelled = false;
+    const loadHighlight = async () => {
+      try {
+        const attempt = await getAttemptResult(highlightAttemptId);
+        if (!cancelled && attempt.session_id === sessionId) {
+          setHighlightedWrongNodeIds(attempt.wrong_node_ids);
+        }
+      } catch {
+        if (!cancelled) {
+          setHighlightedWrongNodeIds([]);
+        }
+      }
+    };
+    void loadHighlight();
+    return () => {
+      cancelled = true;
+    };
+  }, [highlightAttemptId, sessionId]);
+
+  const handleClearHighlight = useCallback(() => {
+    setHighlightedWrongNodeIds([]);
+    if (searchParams.has('highlightAttempt')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('highlightAttempt');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  const handleRetryWrongFromMap = useCallback(async () => {
+    if (!highlightAttemptId || !sessionId || retryingWrong) {
+      return;
+    }
+    setRetryingWrong(true);
+    try {
+      const res = await retryWrongQuestions(highlightAttemptId);
+      void navigate(`/sessions/${sessionId}/quiz/${res.quiz_id}`);
+    } finally {
+      setRetryingWrong(false);
+    }
+  }, [highlightAttemptId, sessionId, retryingWrong, navigate]);
 
   const reloadMapOnly = useCallback(async () => {
     if (!sessionId) {
@@ -254,6 +307,10 @@ export function SessionDetailPage() {
                 data={mapData}
                 selectedNodeId={selectedNodeId}
                 onSelectNode={setSelectedNodeId}
+                highlightedWrongNodeIds={highlightedWrongNodeIds}
+                onClearHighlight={handleClearHighlight}
+                onRetryWrong={() => void handleRetryWrongFromMap()}
+                retryWrongLoading={retryingWrong}
               />
               {!draftDismissed ? (
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">

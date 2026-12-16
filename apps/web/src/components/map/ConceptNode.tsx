@@ -1,5 +1,5 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { memo } from 'react';
 import { cn } from '@/lib/utils';
 import type { ConceptNodeData } from './layout';
@@ -11,7 +11,8 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
   const searchState = nodeData.searchState ?? 'normal';
   const isMatch = searchState === 'match' || searchState === 'active-match';
   const isActiveMatch = searchState === 'active-match';
-  const isDimmed = searchState === 'dimmed';
+  const isQuizWrong = Boolean(nodeData.quizWrong);
+  const isDimmed = searchState === 'dimmed' || Boolean(nodeData.quizDimmed);
   const hiddenCount = nodeData.hiddenDescendantsCount ?? 0;
   const hasHiddenDescendants = hiddenCount > 0;
   const showToggle = Boolean(nodeData.hasChildren && nodeData.onToggleCollapse);
@@ -24,14 +25,20 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
         'relative flex min-h-[64px] w-[220px] items-center gap-2 rounded-lg border p-3 transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
         isMatch
           ? 'border-2 border-[var(--color-status-warning-solid)] bg-[var(--color-status-warning-bg)] text-foreground shadow-sm'
-          : isRoot
-            ? 'border-[var(--color-primary-700)] bg-[var(--color-primary-600)] text-inverse-foreground shadow-sm'
-            : selected
-              ? 'border-2 border-primary bg-primary-soft-bg text-foreground shadow-md'
-              : 'border-border bg-surface text-foreground shadow-sm',
+          : isQuizWrong
+            ? 'border-2 border-[var(--color-status-danger-solid)] bg-[var(--color-status-danger-bg)] text-foreground shadow-sm motion-safe:animate-pulse'
+            : isRoot
+              ? 'border-[var(--color-primary-700)] bg-[var(--color-primary-600)] text-inverse-foreground shadow-sm'
+              : selected
+                ? 'border-2 border-primary bg-primary-soft-bg text-foreground shadow-md'
+                : 'border-border bg-surface text-foreground shadow-sm',
         isActiveMatch && 'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
-        isRoot && selected && !isMatch && 'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
-        isDimmed && 'opacity-40',
+        isRoot &&
+          selected &&
+          !isMatch &&
+          !isQuizWrong &&
+          'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
+        isDimmed && !isMatch && !isQuizWrong && 'opacity-55',
       )}
     >
       {!isRoot ? (
@@ -56,6 +63,13 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
         <Search
           className="size-3.5 shrink-0 text-[var(--color-status-warning-fg)]"
           aria-label="Cocok pencarian"
+        />
+      ) : null}
+
+      {isQuizWrong ? (
+        <AlertTriangle
+          className="size-3.5 shrink-0 text-[var(--color-status-danger-fg)]"
+          aria-label="Perlu dipelajari ulang"
         />
       ) : null}
 
@@ -84,7 +98,7 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
           aria-expanded={!isCollapsedVisual}
           className={cn(
             'flex size-6 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
-            isRoot && !isMatch
+            isRoot && !isMatch && !isQuizWrong
               ? 'bg-[var(--color-primary-700)] text-inverse-foreground hover:opacity-90'
               : 'bg-subtle text-foreground hover:bg-border',
           )}
@@ -102,7 +116,7 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
         position={Position.Right}
         className={cn(
           '!size-2.5 !border-2',
-          isRoot && !isMatch
+          isRoot && !isMatch && !isQuizWrong
             ? '!border-[var(--color-primary-600)] !bg-surface'
             : '!border-surface !bg-[var(--color-primary-500)]',
         )}

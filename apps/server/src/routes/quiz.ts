@@ -13,6 +13,7 @@ import type { DatabaseContext } from '../db/index.js';
 import type { LlmService } from '../llm/client.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
+  createRetryQuizIdempotent,
   getAttemptById,
   getQuestionById,
   getQuizById,
@@ -21,7 +22,11 @@ import {
   updateQuizAnswers,
 } from '../repositories/index.js';
 import { generateQuizForSession, QuizGenerationError } from '../services/generate-quiz.js';
-import { scoreQuizAttempt } from '../services/quiz-scoring.js';
+import {
+  collectWrongQuestionIds,
+  scoreQuizAttempt,
+  shuffleOptions,
+} from '../services/quiz-scoring.js';
 
 const checkAnswerBodySchema = z.object({
   question_id: z.string().trim().min(1, 'question_id wajib diisi'),
@@ -275,6 +280,80 @@ export function createQuizRouter({ db, llm, quota }: QuizRouterDeps) {
       created_at: attempt.created_at.toISOString(),
       items,
     });
+  });
+
+  router.post('/attempts/:attemptId/retry-wrong', async (c) => {
+    const { userId } = c.get('auth');
+    const attempt = await getAttemptById(userId, db.db, c.req.param('attemptId'));
+    if (!attempt) {
+      return c.json({ error: 'Hasil kuis tidak ditemukan' }, 404);
+    }
+
+    const wrongQuestionIds = collectWrongQuestionIds(attempt.answers);
+    if (wrongQuestionIds.length === 0) {
+      return c.json({ error: 'Tidak ada soal yang salah pada percobaan ini.' }, 400);
+    }
+
+    const sessionQuestions = await listQuestionsBySession(userId, db.db, attempt.session_id);
+    const byId = new Map(sessionQuestions.map((q) => [q.id, q]));
+
+    const questionsToCopy = wrongQuestionIds
+      .map((qId) => byId.get(qId))
+      .filter((row): row is NonNullable<typeof row> => row !== undefined)
+      .map((row) => ({
+        id: randomUUID(),
+        session_id: attempt.session_id,
+        node_id: row.node_id,
+        type: row.type,
+        question: row.question,
+        options:
+          row.type === 'mcq' && Array.isArray(row.options)
+            ? shuffleOptions(row.options)
+            : row.options,
+        answer_key: row.answer_key,
+        explanation: row.explanation,
+        difficulty: row.difficulty,
+      }));
+
+    if (questionsToCopy.length === 0) {
+      return c.json({ error: 'Soal yang salah tidak lagi tersedia di sesi ini.' }, 400);
+    }
+
+    const saved = await createRetryQuizIdempotent(userId, db.db, {
+      quizId: randomUUID(),
+      sessionId: attempt.session_id,
+      sourceAttemptId: attempt.id,
+      questionsToCopy,
+    });
+
+    if (!saved) {
+      return c.json({ error: 'Gagal membuat kuis ulang.' }, 500);
+    }
+
+    const currentQuestions = saved.created
+      ? questionsToCopy
+      : (await listQuestionsBySession(userId, db.db, attempt.session_id)).filter((q) =>
+          saved.quiz.question_ids.includes(q.id),
+        );
+
+    const publicQuestions: PublicQuizQuestion[] = currentQuestions.map((q) => ({
+      id: q.id,
+      node_id: q.node_id,
+      type: q.type as QuestionType,
+      question: q.question,
+      options: q.options,
+      difficulty: q.difficulty as QuestionDifficulty,
+    }));
+
+    return c.json(
+      {
+        quiz_id: saved.quiz.id,
+        requested_count: publicQuestions.length,
+        generated_count: publicQuestions.length,
+        questions: publicQuestions,
+      },
+      saved.created ? 201 : 200,
+    );
   });
 
   return router;

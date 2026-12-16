@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { AttemptAnswer } from '@nodus/shared';
 
 export interface QuizScoreSummary {
@@ -52,4 +53,29 @@ export function scoreQuizAttempt(
     total_count: totalCount,
     wrong_node_ids: [...wrongNodeSet],
   };
+}
+
+/** Mengumpulkan ID soal unik yang dijawab salah (soal belum dijawab tidak termasuk). */
+export function collectWrongQuestionIds(recordedAnswers: readonly AttemptAnswer[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const ans of recordedAnswers) {
+    if (!ans.is_correct && !seen.has(ans.question_id)) {
+      seen.add(ans.question_id);
+      result.push(ans.question_id);
+    }
+  }
+  return result;
+}
+
+/** Mengacak urutan opsi MCQ menggunakan `crypto.randomInt` (Fisher-Yates). */
+export function shuffleOptions(options: readonly string[]): string[] {
+  const copy = [...options];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1);
+    const temp = copy[i]!;
+    copy[i] = copy[j]!;
+    copy[j] = temp;
+  }
+  return copy;
 }

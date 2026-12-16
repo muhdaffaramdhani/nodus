@@ -16,6 +16,7 @@ export interface MapToolbarProps {
   onDetailLevelChange: (level: number) => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  className?: string;
 }
 
 export function MapToolbar({
@@ -32,6 +33,7 @@ export function MapToolbar({
   onDetailLevelChange,
   onExpandAll,
   onCollapseAll,
+  className,
 }: MapToolbarProps) {
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter' && matchCount > 0) {
@@ -51,7 +53,10 @@ export function MapToolbar({
 
   return (
     <div
-      className="bg-surface border-border shadow-md absolute top-4 left-4 z-10 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-3 rounded-lg border p-2"
+      className={cn(
+        'bg-surface border-border shadow-md flex flex-wrap items-center gap-3 rounded-lg border p-2',
+        className ?? 'absolute top-4 left-4 z-10 max-w-[calc(100%-2rem)]',
+      )}
       role="toolbar"
       aria-label="Kontrol peta konsep"
     >

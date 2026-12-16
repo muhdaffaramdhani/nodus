@@ -318,3 +318,67 @@ export async function submitQuizAttemptIdempotent(
 
   return { attempt, created };
 }
+
+export async function createRetryQuizIdempotent(
+  userId: string,
+  db: AppDatabase,
+  input: {
+    quizId: string;
+    sessionId: string;
+    sourceAttemptId: string;
+    questionsToCopy: CreateQuestionInput[];
+  },
+): Promise<{ quiz: QuizRow; created: boolean } | null> {
+  if (!(await isSessionOwnedByUser(userId, db, input.sessionId))) {
+    return null;
+  }
+
+  const questionIds = input.questionsToCopy.map((q) => q.id);
+
+  const inserted = await db
+    .insert(quizzes)
+    .values({
+      id: input.quizId,
+      user_id: userId,
+      session_id: input.sessionId,
+      source_attempt_id: input.sourceAttemptId,
+      question_ids: questionIds,
+      requested_count: questionIds.length,
+      answers: [],
+    })
+    .onConflictDoNothing({
+      target: [quizzes.source_attempt_id, quizzes.user_id],
+    })
+    .returning();
+
+  const createdQuiz = inserted[0];
+  if (createdQuiz) {
+    for (const q of input.questionsToCopy) {
+      await db.insert(questions).values({
+        id: q.id,
+        user_id: userId,
+        session_id: q.session_id,
+        node_id: q.node_id,
+        type: q.type,
+        question: q.question,
+        options: q.options,
+        answer_key: q.answer_key,
+        explanation: q.explanation,
+        difficulty: q.difficulty,
+      });
+    }
+    return { quiz: createdQuiz, created: true };
+  }
+
+  const existing = await db
+    .select()
+    .from(quizzes)
+    .where(and(eq(quizzes.source_attempt_id, input.sourceAttemptId), eq(quizzes.user_id, userId)))
+    .limit(1);
+
+  if (!existing[0]) {
+    return null;
+  }
+
+  return { quiz: existing[0], created: false };
+}

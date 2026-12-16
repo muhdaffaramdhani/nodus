@@ -9,7 +9,9 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { AlertTriangle, Loader2, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { ConceptNode } from './ConceptNode';
 import { buildGraphIndex, computeVisibleGraph, getCollapsibleNodeIds } from './graph-filter';
 import {
@@ -32,9 +34,21 @@ export interface MapCanvasProps {
   data: LayoutInput;
   selectedNodeId?: string | null;
   onSelectNode?: (nodeId: string | null) => void;
+  highlightedWrongNodeIds?: readonly string[];
+  onClearHighlight?: () => void;
+  onRetryWrong?: () => void;
+  retryWrongLoading?: boolean;
 }
 
-export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanvasProps) {
+export function MapCanvas({
+  data,
+  selectedNodeId = null,
+  onSelectNode,
+  highlightedWrongNodeIds = [],
+  onClearHighlight,
+  onRetryWrong,
+  retryWrongLoading = false,
+}: MapCanvasProps) {
   const graphIndex = useMemo(() => buildGraphIndex(data.nodes), [data.nodes]);
 
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
@@ -46,6 +60,7 @@ export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanv
   const reactFlowRef = useRef<ReactFlowInstance<Node<ConceptNodeData>> | null>(null);
   const lastCanvasClickRef = useRef<string | null>(null);
   const pendingFocusNodeIdRef = useRef<string | null>(null);
+  const lastHighlightedKeyRef = useRef<string>('');
 
   // Reset state interaksi saat dataset peta berganti
   useEffect(() => {
@@ -100,14 +115,17 @@ export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanv
     pendingFocusNodeIdRef.current = selectedNodeId;
   }, [selectedNodeId, graphIndex.nodeById, collapsedIds, effectiveDetailLevel]);
 
+  const highlightedSet = useMemo(() => new Set(highlightedWrongNodeIds), [highlightedWrongNodeIds]);
+
   const filtered = useMemo(
     () =>
       computeVisibleGraph(data, graphIndex, {
         collapsedIds,
         detailLevel: effectiveDetailLevel,
         searchQuery: debouncedQuery,
+        highlightedNodeIds: highlightedSet,
       }),
-    [data, graphIndex, collapsedIds, effectiveDetailLevel, debouncedQuery],
+    [data, graphIndex, collapsedIds, effectiveDetailLevel, debouncedQuery, highlightedSet],
   );
 
   // Reset indeks hasil aktif saat daftar hasil pencarian berubah
@@ -192,12 +210,18 @@ export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanv
   );
 
   const matchedSet = useMemo(() => new Set(filtered.matchedIds), [filtered.matchedIds]);
+  const visibleHighlightedSet = useMemo(
+    () => new Set(filtered.visibleHighlightedIds),
+    [filtered.visibleHighlightedIds],
+  );
+  const hasQuizHighlight = filtered.visibleHighlightedIds.length > 0;
 
   const nodes = useMemo<Node<ConceptNodeData>[]>(() => {
     return layout.nodes.map((node) => {
       const children = graphIndex.childrenById.get(node.id);
       const hasChildren = Boolean(children && children.length > 0);
       const hiddenDescendantsCount = filtered.hiddenDescendantsById.get(node.id) ?? 0;
+      const isQuizWrong = visibleHighlightedSet.has(node.id);
 
       let searchState: NodeSearchState = 'normal';
       if (filtered.hasActiveSearch) {
@@ -219,6 +243,8 @@ export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanv
           isCollapsed: collapsedIds.has(node.id),
           hiddenDescendantsCount,
           searchState,
+          quizWrong: isQuizWrong,
+          quizDimmed: hasQuizHighlight && !isQuizWrong,
           onToggleCollapse: handleToggleCollapse,
         },
       };
@@ -230,6 +256,8 @@ export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanv
     filtered.hasActiveSearch,
     activeMatchId,
     matchedSet,
+    visibleHighlightedSet,
+    hasQuizHighlight,
     selectedNodeId,
     collapsedIds,
     handleToggleCollapse,
@@ -271,27 +299,91 @@ export function MapCanvas({ data, selectedNodeId = null, onSelectNode }: MapCanv
     });
   }, [nodes]);
 
+  // Geser viewport kanvas ke simpul yang disorot dari hasil kuis saat sorotan aktif
+  useEffect(() => {
+    const key = filtered.visibleHighlightedIds.join(',');
+    if (!key) {
+      lastHighlightedKeyRef.current = '';
+      return;
+    }
+    if (!reactFlowRef.current || lastHighlightedKeyRef.current === key) {
+      return;
+    }
+    const targetNodes = filtered.visibleHighlightedIds
+      .filter((id) => nodes.some((n) => n.id === id))
+      .map((id) => ({ id }));
+    if (targetNodes.length === 0) {
+      return;
+    }
+    lastHighlightedKeyRef.current = key;
+    void reactFlowRef.current.fitView({
+      nodes: targetNodes,
+      duration: 350,
+      padding: 0.35,
+      maxZoom: 1.15,
+    });
+  }, [filtered.visibleHighlightedIds, nodes]);
+
   return (
     <div
       className="bg-background relative h-full w-full"
       role="region"
       aria-label="Kanvas peta konsep"
     >
-      <MapToolbar
-        searchInput={searchInput}
-        onSearchInputChange={setSearchInput}
-        onClearSearch={handleClearSearch}
-        hasActiveSearch={filtered.hasActiveSearch}
-        matchCount={filtered.matchedIds.length}
-        activeMatchIndex={safeActiveIndex}
-        onPrevMatch={handlePrevMatch}
-        onNextMatch={handleNextMatch}
-        detailLevel={effectiveDetailLevel}
-        maxLevel={Math.max(1, graphIndex.maxLevel)}
-        onDetailLevelChange={setDetailLevel}
-        onExpandAll={handleExpandAll}
-        onCollapseAll={handleCollapseAll}
-      />
+      <div className="pointer-events-none absolute top-4 right-4 left-4 z-10 flex flex-col items-start gap-2">
+        {hasQuizHighlight ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-xl border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-4 py-2 text-sm text-[var(--color-status-danger-fg)] shadow-md"
+          >
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span className="font-semibold">
+              {filtered.visibleHighlightedIds.length} simpul perlu dipelajari ulang
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {onRetryWrong ? (
+                <Button type="button" size="sm" disabled={retryWrongLoading} onClick={onRetryWrong}>
+                  {retryWrongLoading ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      <span>Menyiapkan…</span>
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="size-3.5" aria-hidden="true" />
+                      <span>Ulangi soal yang salah</span>
+                    </>
+                  )}
+                </Button>
+              ) : null}
+              {onClearHighlight ? (
+                <Button type="button" variant="ghost" size="sm" onClick={onClearHighlight}>
+                  <X className="size-3.5" aria-hidden="true" />
+                  <span>Bersihkan sorotan</span>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        <MapToolbar
+          className="pointer-events-auto max-w-full"
+          searchInput={searchInput}
+          onSearchInputChange={setSearchInput}
+          onClearSearch={handleClearSearch}
+          hasActiveSearch={filtered.hasActiveSearch}
+          matchCount={filtered.matchedIds.length}
+          activeMatchIndex={safeActiveIndex}
+          onPrevMatch={handlePrevMatch}
+          onNextMatch={handleNextMatch}
+          detailLevel={effectiveDetailLevel}
+          maxLevel={Math.max(1, graphIndex.maxLevel)}
+          onDetailLevelChange={setDetailLevel}
+          onExpandAll={handleExpandAll}
+          onCollapseAll={handleCollapseAll}
+        />
+      </div>
       <ReactFlow
         nodes={nodes}
         edges={layout.edges}
