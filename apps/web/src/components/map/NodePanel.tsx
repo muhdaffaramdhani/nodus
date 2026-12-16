@@ -17,6 +17,7 @@ export interface NodePanelProps {
   onSelectNode: (nodeId: string) => void;
   onClose: () => void;
   onPracticeNode?: (nodeId: string) => void;
+  onDeleteLink?: (linkId: string) => void;
 }
 
 export function NodePanel({
@@ -28,6 +29,7 @@ export function NodePanel({
   onSelectNode,
   onClose,
   onPracticeNode,
+  onDeleteLink,
 }: NodePanelProps) {
   const detailText =
     node.detail && node.detail.trim().length > 0 ? node.detail : 'Tidak ada rincian tambahan.';
@@ -121,18 +123,32 @@ export function NodePanel({
         </h4>
         {relatedNodes.length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {relatedNodes.map(({ node: related, linkLabel }) => (
-              <button
-                key={related.id}
-                type="button"
-                onClick={() => onSelectNode(related.id)}
-                title={linkLabel ? `${related.label} (${linkLabel})` : related.label}
-                className="flex items-center gap-1 rounded-full border border-[var(--color-status-primary-border)] bg-[var(--color-status-primary-bg)] px-2.5 py-1 text-xs font-medium text-[var(--color-status-primary-fg)] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary"
+            {relatedNodes.map(({ linkId, node: related, linkLabel }) => (
+              <div
+                key={linkId}
+                className="flex items-center gap-1 rounded-full border border-[var(--color-status-primary-border)] bg-[var(--color-status-primary-bg)] text-xs font-medium text-[var(--color-status-primary-fg)]"
               >
-                <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>{related.label}</span>
-                {linkLabel ? <span className="opacity-75">· {linkLabel}</span> : null}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectNode(related.id)}
+                  title={linkLabel ? `${related.label} (${linkLabel})` : related.label}
+                  className="flex items-center gap-1 rounded-full px-2.5 py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <Link2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{related.label}</span>
+                  {linkLabel ? <span className="opacity-75">· {linkLabel}</span> : null}
+                </button>
+                {onDeleteLink ? (
+                  <button
+                    type="button"
+                    aria-label={`Hapus hubungan ke ${related.label}`}
+                    onClick={() => onDeleteLink(linkId)}
+                    className="hover:bg-border/40 mr-1 rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
             ))}
           </div>
         ) : (

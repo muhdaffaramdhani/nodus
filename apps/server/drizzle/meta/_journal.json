@@ -50,6 +50,13 @@
       "when": 1797422127140,
       "tag": "0006_lively_smasher",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797423391090,
+      "tag": "0007_dapper_sue_storm",
+      "breakpoints": true
     }
   ]
 }

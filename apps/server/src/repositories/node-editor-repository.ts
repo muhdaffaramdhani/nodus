@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_MANUAL_NODES_PER_MAP, type DeleteNodePreviewResponse } from '@nodus/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
-import { nodes, sessions } from '../db/schema.js';
-import type { NodeRow } from './map-repository.js';
+import { links, nodes, sessions } from '../db/schema.js';
+import type { LinkRow, NodeRow } from './map-repository.js';
 import { cleanupDeletedNodesInTransaction } from './node-cleanup.js';
 
 export function collectSubtreeIds(
@@ -235,4 +235,149 @@ export async function deleteNodeSubtreeInTransaction(
 
     return { kind: 'deleted', deletedNodeIds: subtreeIds };
   });
+}
+
+export async function updateNodePositionByUser(
+  userId: string,
+  db: AppDatabase,
+  input: { nodeId: string; pos_x: number; pos_y: number },
+): Promise<NodeRow | null> {
+  const existing = await db
+    .select({ node: nodes })
+    .from(nodes)
+    .innerJoin(sessions, eq(nodes.session_id, sessions.id))
+    .where(and(eq(nodes.id, input.nodeId), eq(nodes.user_id, userId), eq(sessions.user_id, userId)))
+    .limit(1);
+
+  if (existing.length === 0) {
+    return null;
+  }
+
+  const updated = await db
+    .update(nodes)
+    .set({ pos_x: input.pos_x, pos_y: input.pos_y })
+    .where(and(eq(nodes.id, input.nodeId), eq(nodes.user_id, userId)))
+    .returning();
+
+  return updated[0] ?? null;
+}
+
+export async function resetSessionLayoutByUser(
+  userId: string,
+  db: AppDatabase,
+  sessionId: string,
+): Promise<number | null> {
+  const owned = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.user_id, userId)))
+    .limit(1);
+
+  if (owned.length === 0) {
+    return null;
+  }
+
+  const updated = await db
+    .update(nodes)
+    .set({ pos_x: 0, pos_y: 0 })
+    .where(and(eq(nodes.session_id, sessionId), eq(nodes.user_id, userId)))
+    .returning();
+
+  return updated.length;
+}
+
+export type CreateManualLinkResult =
+  | { kind: 'not_found' }
+  | { kind: 'parent_child_duplicate' }
+  | { kind: 'duplicate' }
+  | { kind: 'created'; link: LinkRow };
+
+export async function createManualLinkByUser(
+  userId: string,
+  db: AppDatabase,
+  input: {
+    sessionId: string;
+    fromNode: string;
+    toNode: string;
+    label: string;
+  },
+): Promise<CreateManualLinkResult> {
+  return db.transaction(async (tx) => {
+    const ownedSession = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.id, input.sessionId), eq(sessions.user_id, userId)))
+      .limit(1);
+
+    if (ownedSession.length === 0) {
+      return { kind: 'not_found' };
+    }
+
+    const pairNodes = await tx
+      .select({ id: nodes.id, parent_id: nodes.parent_id })
+      .from(nodes)
+      .where(
+        and(
+          eq(nodes.session_id, input.sessionId),
+          eq(nodes.user_id, userId),
+          inArray(nodes.id, [input.fromNode, input.toNode]),
+        ),
+      );
+
+    const from = pairNodes.find((n) => n.id === input.fromNode);
+    const to = pairNodes.find((n) => n.id === input.toNode);
+    if (!from || !to) {
+      return { kind: 'not_found' };
+    }
+
+    if (from.parent_id === to.id || to.parent_id === from.id) {
+      return { kind: 'parent_child_duplicate' };
+    }
+
+    const inserted = await tx
+      .insert(links)
+      .values({
+        id: randomUUID(),
+        user_id: userId,
+        session_id: input.sessionId,
+        from_node: input.fromNode,
+        to_node: input.toNode,
+        label: input.label,
+      })
+      .onConflictDoNothing({
+        target: [links.session_id, links.from_node, links.to_node],
+      })
+      .returning();
+
+    const link = inserted[0];
+    if (!link) {
+      return { kind: 'duplicate' };
+    }
+
+    return { kind: 'created', link };
+  });
+}
+
+export async function deleteLinkByUser(
+  userId: string,
+  db: AppDatabase,
+  linkId: string,
+): Promise<boolean> {
+  const existing = await db
+    .select({ id: links.id })
+    .from(links)
+    .innerJoin(sessions, eq(links.session_id, sessions.id))
+    .where(and(eq(links.id, linkId), eq(links.user_id, userId), eq(sessions.user_id, userId)))
+    .limit(1);
+
+  if (existing.length === 0) {
+    return false;
+  }
+
+  const deleted = await db
+    .delete(links)
+    .where(and(eq(links.id, linkId), eq(links.user_id, userId)))
+    .returning();
+
+  return deleted.length > 0;
 }

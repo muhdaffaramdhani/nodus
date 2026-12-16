@@ -75,4 +75,31 @@ describe('layoutGraphLeftToRight', () => {
     expect(res.nodes).toHaveLength(200);
     expect(elapsedMs).toBeLessThan(1000);
   });
+
+  it('mempertahankan posisi tersimpan non-nol dan mencegah simpul baru menumpuk di atas simpul yang sudah dipindah', () => {
+    const res = layoutGraphLeftToRight({
+      nodes: [
+        { id: 'r', parent_id: null, label: 'Root', level: 0, pos_x: 50, pos_y: 120 },
+        { id: 'c1', parent_id: 'r', label: 'Anak Manual', level: 1, pos_x: 320, pos_y: 80 },
+        { id: 'c2', parent_id: 'r', label: 'Anak Baru', level: 1, pos_x: 0, pos_y: 0 },
+      ],
+      links: [{ id: 'lnk-1', from_node: 'c1', to_node: 'c2', label: 'terkait' }],
+    });
+
+    const movedNode = res.nodes.find((n) => n.id === 'c1');
+    const autoNode = res.nodes.find((n) => n.id === 'c2');
+    expect(movedNode?.position).toEqual({ x: 320, y: 80 });
+    expect(autoNode).toBeDefined();
+    if (movedNode && autoNode) {
+      const overlapX = Math.abs(movedNode.position.x - autoNode.position.x) < NODE_WIDTH;
+      const overlapY = Math.abs(movedNode.position.y - autoNode.position.y) < NODE_HEIGHT;
+      expect(overlapX && overlapY).toBe(false);
+    }
+
+    const treeEdge = res.edges.find((e) => e.id.startsWith('tree-'));
+    const crossEdge = res.edges.find((e) => e.id.startsWith('link-'));
+    expect(treeEdge?.selectable).toBe(false);
+    expect(treeEdge?.deletable).toBe(false);
+    expect(crossEdge?.style?.strokeDasharray).toBe('6 4');
+  });
 });

@@ -1,5 +1,5 @@
 import { MAX_MANUAL_NODES_PER_MAP } from '@nodus/shared';
-import { Check, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, GitFork, Link2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { RawMapNode } from './layout';
 
@@ -10,6 +10,8 @@ export interface EditToolbarProps {
   onAddSibling: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onConnect: () => void;
+  onResetLayout: () => void;
   onExitEdit: () => void;
 }
 
@@ -20,6 +22,8 @@ export function EditToolbar({
   onAddSibling,
   onRename,
   onDelete,
+  onConnect,
+  onResetLayout,
   onExitEdit,
 }: EditToolbarProps) {
   const isAtManualLimit = totalNodesCount >= MAX_MANUAL_NODES_PER_MAP;
@@ -81,6 +85,29 @@ export function EditToolbar({
       >
         <Trash2 className="size-3.5 text-red-600" aria-hidden="true" />
         <span>Hapus</span>
+      </Button>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={!hasSelection}
+        title="Hubungkan ke simpul lain"
+        onClick={onConnect}
+      >
+        <Link2 className="size-3.5" aria-hidden="true" />
+        <span>Hubungkan</span>
+      </Button>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        title="Kembalikan tata letak otomatis"
+        onClick={onResetLayout}
+      >
+        <RotateCcw className="size-3.5" aria-hidden="true" />
+        <span>Tata ulang</span>
       </Button>
 
       {isAtManualLimit ? (

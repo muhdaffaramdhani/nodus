@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "links_session_from_to_uidx" ON "links" USING btree ("session_id","from_node","to_node");

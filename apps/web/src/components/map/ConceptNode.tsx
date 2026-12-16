@@ -63,11 +63,15 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
         </span>
       ) : null}
 
-      {!isRoot ? (
+      {!isRoot || nodeData.showEditHandles ? (
         <Handle
           type="target"
           position={Position.Left}
-          className="!size-2.5 !border-2 !border-surface !bg-[var(--color-primary-500)]"
+          isConnectable={Boolean(nodeData.showEditHandles)}
+          className={cn(
+            '!size-2.5 !border-2 !border-surface !bg-[var(--color-primary-500)]',
+            nodeData.showEditHandles ? 'opacity-100' : 'opacity-70',
+          )}
         />
       ) : null}
 
@@ -126,8 +130,10 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
       <Handle
         type="source"
         position={Position.Right}
+        isConnectable={Boolean(nodeData.showEditHandles)}
         className={cn(
           '!size-2.5 !border-2',
+          nodeData.showEditHandles && '!size-3 ring-2 ring-[var(--color-primary-500)]/40',
           isRoot && !isMatch && !isQuizWrong
             ? '!border-[var(--color-primary-600)] !bg-surface'
             : '!border-surface !bg-[var(--color-primary-500)]',
