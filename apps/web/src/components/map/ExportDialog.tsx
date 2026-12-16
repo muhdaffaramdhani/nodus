@@ -1,20 +1,23 @@
-import { Download, FileCode2, FileImage, FileJson, Loader2 } from 'lucide-react';
+import { Download, FileCode2, FileImage, FileJson, FileText, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import type { LayoutInput } from './layout';
 import {
   buildExportJson,
+  buildMapMarkdown,
   buildMapSvg,
   exportSvgToPngBlob,
   sanitizeExportFileName,
   triggerFileDownload,
+  type MarkdownDocumentMeta,
 } from './map-export';
 
 export interface ExportDialogProps {
   open: boolean;
   sessionTitle: string;
   mapData: LayoutInput;
+  documents?: readonly MarkdownDocumentMeta[];
   onClose: () => void;
   onExported: (formatLabel: string) => void;
 }
@@ -23,21 +26,30 @@ export function ExportDialog({
   open,
   sessionTitle,
   mapData,
+  documents = [],
   onClose,
   onExported,
 }: ExportDialogProps) {
-  const [exporting, setExporting] = useState<'png' | 'svg' | 'json' | null>(null);
+  const [exporting, setExporting] = useState<'png' | 'svg' | 'json' | 'md' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const baseName = sanitizeExportFileName(sessionTitle);
 
-  const handleExport = async (format: 'png' | 'svg' | 'json') => {
+  const handleExport = async (format: 'png' | 'svg' | 'json' | 'md') => {
     if (exporting) {
       return;
     }
     setExporting(format);
     setError(null);
     try {
+      if (format === 'md') {
+        const md = buildMapMarkdown({ sessionTitle, mapData, documents });
+        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+        triggerFileDownload(blob, `${baseName}.md`);
+        onExported('Markdown');
+        return;
+      }
+
       if (format === 'json') {
         const payload = buildExportJson(sessionTitle, mapData);
         const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -144,6 +156,24 @@ export function ExportDialog({
               <span>Data JSON (dapat diimpor kembali)</span>
             </span>
             {exporting === 'json' ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="size-4" aria-hidden="true" />
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            className="justify-between"
+            disabled={Boolean(exporting)}
+            onClick={() => void handleExport('md')}
+          >
+            <span className="flex items-center gap-2">
+              <FileText className="size-4" aria-hidden="true" />
+              <span>Dokumen Markdown (.md)</span>
+            </span>
+            {exporting === 'md' ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             ) : (
               <Download className="size-4" aria-hidden="true" />

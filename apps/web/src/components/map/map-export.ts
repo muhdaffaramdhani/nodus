@@ -5,7 +5,14 @@ import {
   mapExportSchema,
   type MapExportPayload,
 } from '@nodus/shared';
-import { NODE_HEIGHT, NODE_WIDTH, layoutGraphLeftToRight, type LayoutInput } from './layout';
+import {
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  layoutGraphLeftToRight,
+  type LayoutInput,
+  type RawMapNode,
+} from './layout';
+import { formatSourceCitation, type SourceDocumentInfo } from './node-details';
 
 const SVG_FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const SVG_PADDING = 40;
@@ -301,4 +308,85 @@ export function triggerFileDownload(blob: Blob, fileName: string): void {
   link.click();
   document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function escapeMarkdownText(text: string): string {
+  return text
+    .replace(/\r?\n+/g, ' ')
+    .replace(/([\\`*_{}[\]()#+\-!|>])/g, '\\$1')
+    .trim();
+}
+
+export interface MarkdownDocumentMeta extends SourceDocumentInfo {
+  id: string;
+}
+
+export function buildMapMarkdown(params: {
+  sessionTitle: string;
+  mapData: LayoutInput;
+  documents?: readonly MarkdownDocumentMeta[];
+}): string {
+  const { sessionTitle, mapData, documents = [] } = params;
+  const docById = new Map(documents.map((d) => [d.id, d]));
+  const nodeById = new Map(mapData.nodes.map((n) => [n.id, n]));
+  const childrenByParent = new Map<string | null, RawMapNode[]>();
+
+  for (const node of mapData.nodes) {
+    const bucket = childrenByParent.get(node.parent_id);
+    if (bucket) {
+      bucket.push(node);
+    } else {
+      childrenByParent.set(node.parent_id, [node]);
+    }
+  }
+
+  const lines: string[] = [
+    `# ${escapeMarkdownText(sessionTitle.trim() || 'Peta Konsep Nodus')}`,
+    '',
+  ];
+  const visited = new Set<string>();
+
+  const renderSubtree = (node: RawMapNode, depth: number) => {
+    if (visited.has(node.id)) {
+      return;
+    }
+    visited.add(node.id);
+
+    const indent = '  '.repeat(depth);
+    const labelEscaped = escapeMarkdownText(node.label);
+    const detailEscaped = node.detail?.trim() ? ` — ${escapeMarkdownText(node.detail)}` : '';
+    const sourceText =
+      node.source_doc_id == null && node.source_page == null
+        ? 'dibuat manual'
+        : formatSourceCitation(
+            node.source_doc_id ? docById.get(node.source_doc_id) : undefined,
+            node.source_page,
+          );
+
+    lines.push(
+      `${indent}- **${labelEscaped}**${detailEscaped} *(Sumber: ${escapeMarkdownText(sourceText)})*`,
+    );
+
+    for (const child of childrenByParent.get(node.id) ?? []) {
+      renderSubtree(child, depth + 1);
+    }
+  };
+
+  for (const root of childrenByParent.get(null) ?? []) {
+    renderSubtree(root, 0);
+  }
+
+  const crossLinks = mapData.links ?? [];
+  if (crossLinks.length > 0) {
+    lines.push('', '## Hubungan Lintas-Cabang', '');
+    for (const link of crossLinks) {
+      const fromLabel = nodeById.get(link.from_node)?.label ?? 'Simpul';
+      const toLabel = nodeById.get(link.to_node)?.label ?? 'Simpul';
+      lines.push(
+        `- ${escapeMarkdownText(fromLabel)} → ${escapeMarkdownText(toLabel)} (${escapeMarkdownText(link.label)})`,
+      );
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
 }
