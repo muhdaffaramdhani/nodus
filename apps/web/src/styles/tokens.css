@@ -40,6 +40,8 @@
 
   --color-success-500: #12b76a;
   --color-info-500: #2e90fa;
+  --color-status-info-bg: #eff8ff;
+  --color-status-info-border: #b2ddff;
 
   /* Neutral */
   --color-neutral-200: #e3e3ee;

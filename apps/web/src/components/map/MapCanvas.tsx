@@ -38,6 +38,8 @@ export interface MapCanvasProps {
   onClearHighlight?: () => void;
   onRetryWrong?: () => void;
   retryWrongLoading?: boolean;
+  newNodeIds?: readonly string[];
+  onClearNewBadges?: () => void;
 }
 
 export function MapCanvas({
@@ -48,6 +50,8 @@ export function MapCanvas({
   onClearHighlight,
   onRetryWrong,
   retryWrongLoading = false,
+  newNodeIds = [],
+  onClearNewBadges,
 }: MapCanvasProps) {
   const graphIndex = useMemo(() => buildGraphIndex(data.nodes), [data.nodes]);
 
@@ -214,6 +218,7 @@ export function MapCanvas({
     () => new Set(filtered.visibleHighlightedIds),
     [filtered.visibleHighlightedIds],
   );
+  const newNodeSet = useMemo(() => new Set(newNodeIds), [newNodeIds]);
   const hasQuizHighlight = filtered.visibleHighlightedIds.length > 0;
 
   const nodes = useMemo<Node<ConceptNodeData>[]>(() => {
@@ -245,6 +250,7 @@ export function MapCanvas({
           searchState,
           quizWrong: isQuizWrong,
           quizDimmed: hasQuizHighlight && !isQuizWrong,
+          isNew: newNodeSet.has(node.id),
           onToggleCollapse: handleToggleCollapse,
         },
       };
@@ -258,6 +264,7 @@ export function MapCanvas({
     matchedSet,
     visibleHighlightedSet,
     hasQuizHighlight,
+    newNodeSet,
     selectedNodeId,
     collapsedIds,
     handleToggleCollapse,
@@ -364,6 +371,23 @@ export function MapCanvas({
                 </Button>
               ) : null}
             </div>
+          </div>
+        ) : null}
+
+        {newNodeIds.length > 0 && onClearNewBadges ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto flex items-center gap-2 rounded-lg border border-[var(--color-status-info-border)] bg-[var(--color-status-info-bg)] px-3 py-1.5 text-xs font-medium text-[var(--color-info-500)] shadow-sm"
+          >
+            <span>{newNodeIds.length} simpul baru ditambahkan</span>
+            <button
+              type="button"
+              onClick={onClearNewBadges}
+              className="underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Bersihkan tanda
+            </button>
           </div>
         ) : null}
 

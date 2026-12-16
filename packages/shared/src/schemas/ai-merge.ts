@@ -67,6 +67,31 @@ export const mergeDocumentResponseSchema = z.object({
 });
 export type MergeDocumentResponse = z.infer<typeof mergeDocumentResponseSchema>;
 
+export const applyMergeRequestSchema = z.object({
+  selected_indices: z
+    .array(z.number().int().min(0))
+    .min(1, 'Pilih minimal 1 operasi untuk diterapkan'),
+});
+export type ApplyMergeRequest = z.infer<typeof applyMergeRequestSchema>;
+
+export const skippedMergeOperationSchema = z.object({
+  index: z.number().int().min(0),
+  type: z.string(),
+  reason: z.string(),
+});
+export type SkippedMergeOperation = z.infer<typeof skippedMergeOperationSchema>;
+
+export const applyMergeResponseSchema = z.object({
+  draft_id: z.string(),
+  status: z.literal('applied'),
+  already_applied: z.boolean().default(false),
+  applied_count: z.number().int().min(0),
+  created_node_ids: z.array(z.string()),
+  updated_node_ids: z.array(z.string()),
+  skipped_operations: z.array(skippedMergeOperationSchema),
+});
+export type ApplyMergeResponse = z.infer<typeof applyMergeResponseSchema>;
+
 export interface ExistingNodeRef {
   id: string;
   edited_by_user: boolean;
