@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   generateQuizRequestSchema,
+  type AttemptResultDetailItem,
   type PublicQuizQuestion,
   type QuestionDifficulty,
   type QuestionType,
@@ -11,12 +13,15 @@ import type { DatabaseContext } from '../db/index.js';
 import type { LlmService } from '../llm/client.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
+  getAttemptById,
   getQuestionById,
   getQuizById,
   listQuestionsBySession,
+  submitQuizAttemptIdempotent,
   updateQuizAnswers,
 } from '../repositories/index.js';
 import { generateQuizForSession, QuizGenerationError } from '../services/generate-quiz.js';
+import { scoreQuizAttempt } from '../services/quiz-scoring.js';
 
 const checkAnswerBodySchema = z.object({
   question_id: z.string().trim().min(1, 'question_id wajib diisi'),
@@ -131,6 +136,10 @@ export function createQuizRouter({ db, llm, quota }: QuizRouterDeps) {
     }
 
     const { question_id, selected_answer } = parsed.data;
+    if (quiz.submitted_attempt_id) {
+      return c.json({ error: 'Kuis ini sudah dikirim; jawaban tidak dapat diubah lagi.' }, 409);
+    }
+
     if (!quiz.question_ids.includes(question_id)) {
       return c.json({ error: 'Soal tidak ditemukan pada kuis ini' }, 404);
     }
@@ -161,6 +170,110 @@ export function createQuizRouter({ db, llm, quota }: QuizRouterDeps) {
       is_correct: isCorrect,
       correct_answer: question.answer_key,
       explanation: question.explanation,
+    });
+  });
+
+  router.post('/quizzes/:quizId/submit-attempt', async (c) => {
+    const { userId } = c.get('auth');
+    const quiz = await getQuizById(userId, db.db, c.req.param('quizId'));
+    if (!quiz) {
+      return c.json({ error: 'Kuis tidak ditemukan' }, 404);
+    }
+
+    if (quiz.submitted_attempt_id) {
+      const existingAttempt = await getAttemptById(userId, db.db, quiz.submitted_attempt_id);
+      if (existingAttempt) {
+        const summary = scoreQuizAttempt(quiz.question_ids, existingAttempt.answers);
+        return c.json(
+          {
+            attempt_id: existingAttempt.id,
+            quiz_id: quiz.id,
+            session_id: quiz.session_id,
+            ...summary,
+          },
+          200,
+        );
+      }
+    }
+
+    if (quiz.answers.length === 0) {
+      return c.json({ error: 'Minimal 1 soal harus dijawab sebelum mengirim kuis.' }, 400);
+    }
+
+    const summary = scoreQuizAttempt(quiz.question_ids, quiz.answers);
+    const saved = await submitQuizAttemptIdempotent(userId, db.db, {
+      id: randomUUID(),
+      quizId: quiz.id,
+      sessionId: quiz.session_id,
+      score: summary.score,
+      answers: quiz.answers,
+    });
+
+    if (!saved) {
+      return c.json({ error: 'Gagal menyimpan hasil kuis.' }, 500);
+    }
+
+    const finalSummary = saved.created
+      ? summary
+      : scoreQuizAttempt(quiz.question_ids, saved.attempt.answers);
+
+    return c.json(
+      {
+        attempt_id: saved.attempt.id,
+        quiz_id: quiz.id,
+        session_id: quiz.session_id,
+        ...finalSummary,
+      },
+      saved.created ? 201 : 200,
+    );
+  });
+
+  router.get('/attempts/:attemptId', async (c) => {
+    const { userId } = c.get('auth');
+    const attempt = await getAttemptById(userId, db.db, c.req.param('attemptId'));
+    if (!attempt) {
+      return c.json({ error: 'Hasil kuis tidak ditemukan' }, 404);
+    }
+
+    const quiz = attempt.quiz_id ? await getQuizById(userId, db.db, attempt.quiz_id) : null;
+    const sessionQuestions = await listQuestionsBySession(userId, db.db, attempt.session_id);
+    const questionById = new Map(sessionQuestions.map((q) => [q.id, q]));
+
+    const questionIds = quiz?.question_ids ?? attempt.answers.map((a) => a.question_id);
+    const answerByQuestionId = new Map(attempt.answers.map((a) => [a.question_id, a]));
+    const summary = scoreQuizAttempt(questionIds, attempt.answers);
+
+    const items: AttemptResultDetailItem[] = [];
+    for (const qId of questionIds) {
+      const q = questionById.get(qId);
+      if (!q) {
+        continue;
+      }
+      const ans = answerByQuestionId.get(qId);
+      items.push({
+        question_id: q.id,
+        node_id: q.node_id,
+        type: q.type as QuestionType,
+        question: q.question,
+        options: q.options,
+        status: !ans ? 'unanswered' : ans.is_correct ? 'correct' : 'wrong',
+        selected_answer: ans?.selected_answer ?? null,
+        correct_answer: q.answer_key,
+        explanation: q.explanation,
+      });
+    }
+
+    return c.json({
+      attempt_id: attempt.id,
+      quiz_id: attempt.quiz_id ?? null,
+      session_id: attempt.session_id,
+      score: attempt.score,
+      answered_count: summary.answered_count,
+      correct_count: summary.correct_count,
+      total_count: summary.total_count,
+      wrong_node_ids: summary.wrong_node_ids,
+      created_at: attempt.created_at.toISOString(),
+      items,
     });
   });
 

@@ -264,3 +264,57 @@ export async function updateQuizAnswers(
     .returning();
   return rows[0] ?? null;
 }
+
+export async function submitQuizAttemptIdempotent(
+  userId: string,
+  db: AppDatabase,
+  input: {
+    id: string;
+    quizId: string;
+    sessionId: string;
+    score: number;
+    answers: AttemptAnswer[];
+  },
+): Promise<{ attempt: AttemptRow; created: boolean } | null> {
+  if (!(await isSessionOwnedByUser(userId, db, input.sessionId))) {
+    return null;
+  }
+
+  const inserted = await db
+    .insert(attempts)
+    .values({
+      id: input.id,
+      user_id: userId,
+      session_id: input.sessionId,
+      quiz_id: input.quizId,
+      score: input.score,
+      answers: input.answers,
+    })
+    .onConflictDoNothing({
+      target: [attempts.quiz_id, attempts.user_id],
+    })
+    .returning();
+
+  let attempt = inserted[0];
+  const created = Boolean(attempt);
+
+  if (!attempt) {
+    const existing = await db
+      .select()
+      .from(attempts)
+      .where(and(eq(attempts.quiz_id, input.quizId), eq(attempts.user_id, userId)))
+      .limit(1);
+    attempt = existing[0];
+  }
+
+  if (!attempt) {
+    return null;
+  }
+
+  await db
+    .update(quizzes)
+    .set({ submitted_attempt_id: attempt.id })
+    .where(and(eq(quizzes.id, input.quizId), eq(quizzes.user_id, userId)));
+
+  return { attempt, created };
+}

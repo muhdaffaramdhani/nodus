@@ -10,7 +10,9 @@ export interface QuizRunnerProps {
   requestedCount: number;
   questions: readonly PublicQuizQuestion[];
   initialCheckedAnswers: readonly CheckedAnswerItem[];
-  onFinish: () => void;
+  onFinish: () => Promise<void> | void;
+  submitting?: boolean;
+  submitError?: string | null;
 }
 
 interface OptionEntry {
@@ -46,6 +48,8 @@ export function QuizRunner({
   questions,
   initialCheckedAnswers,
   onFinish,
+  submitting = false,
+  submitError = null,
 }: QuizRunnerProps) {
   const [checkedByQuestionId, setCheckedByQuestionId] = useState<Record<string, CheckedAnswerItem>>(
     () => {
@@ -74,7 +78,6 @@ export function QuizRunner({
 
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
-  const [completed, setCompleted] = useState(false);
 
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -89,10 +92,8 @@ export function QuizRunner({
 
   // Fokuskan judul soal setiap kali berpindah ke soal lain
   useEffect(() => {
-    if (!completed) {
-      headingRef.current?.focus();
-    }
-  }, [currentIndex, completed]);
+    headingRef.current?.focus();
+  }, [currentIndex]);
 
   const handleSelectOption = useCallback(
     (value: string) => {
@@ -141,12 +142,12 @@ export function QuizRunner({
       setCheckError(null);
       setCurrentIndex((idx) => idx + 1);
     } else {
-      setCompleted(true);
+      void onFinish();
     }
-  }, [currentIndex, questions.length]);
+  }, [currentIndex, questions.length, onFinish]);
 
   useEffect(() => {
-    if (completed || !currentQuestion) {
+    if (!currentQuestion || submitting) {
       return;
     }
 
@@ -195,33 +196,16 @@ export function QuizRunner({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    completed,
     currentQuestion,
     currentChecked,
     currentSelected,
     checking,
+    submitting,
     options,
     handleSelectOption,
     handleCheckAnswer,
     handleNext,
   ]);
-
-  if (completed) {
-    return (
-      <div className="mx-auto flex w-full max-w-[640px] flex-col items-center gap-4 rounded-xl border border-border bg-surface p-8 text-center shadow-sm">
-        <div className="bg-primary-soft-bg text-primary flex size-12 items-center justify-center rounded-full">
-          <CheckCircle2 className="size-6" aria-hidden="true" />
-        </div>
-        <h2 className="font-display text-foreground text-xl font-semibold">Sesi latihan selesai</h2>
-        <p className="text-muted-foreground text-sm">
-          Semua {questions.length} soal pada percobaan ini telah diperiksa dan dicatat di server.
-        </p>
-        <Button type="button" onClick={onFinish}>
-          Kembali ke Ruang Kerja
-        </Button>
-      </div>
-    );
-  }
 
   if (!currentQuestion) {
     return null;
@@ -336,7 +320,7 @@ export function QuizRunner({
           })}
         </div>
 
-        {checkError ? (
+        {checkError || submitError ? (
           <div
             role="alert"
             className="flex items-center gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
@@ -346,7 +330,7 @@ export function QuizRunner({
             ) : (
               <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
             )}
-            <span className="flex-1">{checkError}</span>
+            <span className="flex-1">{checkError ?? submitError}</span>
           </div>
         ) : null}
 
@@ -403,9 +387,20 @@ export function QuizRunner({
               )}
             </Button>
           ) : (
-            <Button type="button" onClick={handleNext}>
-              <span>{currentIndex + 1 < questions.length ? 'Soal berikutnya' : 'Selesai'}</span>
-              <ArrowRight className="size-4" aria-hidden="true" />
+            <Button type="button" disabled={submitting} onClick={handleNext}>
+              {submitting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  <span>Menyimpan hasil…</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {currentIndex + 1 < questions.length ? 'Soal berikutnya' : 'Lihat hasil'}
+                  </span>
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </>
+              )}
             </Button>
           )}
         </div>

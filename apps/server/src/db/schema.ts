@@ -8,6 +8,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const allowlist = pgTable('allowlist', {
@@ -143,6 +144,7 @@ export const attempts = pgTable(
     session_id: text('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
+    quiz_id: text('quiz_id'),
     score: doublePrecision('score').notNull(),
     answers: jsonb('answers').$type<AttemptAnswer[]>().notNull(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -150,6 +152,7 @@ export const attempts = pgTable(
   (table) => [
     index('attempts_user_id_idx').on(table.user_id),
     index('attempts_session_id_idx').on(table.session_id),
+    uniqueIndex('attempts_quiz_user_uidx').on(table.quiz_id, table.user_id),
   ],
 );
 
