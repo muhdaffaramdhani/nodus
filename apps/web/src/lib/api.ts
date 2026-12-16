@@ -20,6 +20,7 @@ import type {
   RestoreSubtreeRequest,
   RestoreSubtreeResponse,
   RetryWrongResponse,
+  SessionAttemptsResponse,
   SubmitAttemptResponse,
   UpdateNodeRequest,
 } from '@nodus/shared';
@@ -324,6 +325,10 @@ export async function submitQuizAttempt(quizId: string): Promise<SubmitAttemptRe
 
 export async function getAttemptResult(attemptId: string): Promise<AttemptResultResponse> {
   return requestJson<AttemptResultResponse>(`/api/attempts/${attemptId}`);
+}
+
+export async function listSessionAttempts(sessionId: string): Promise<SessionAttemptsResponse> {
+  return requestJson<SessionAttemptsResponse>(`/api/sessions/${sessionId}/attempts`);
 }
 
 export async function retryWrongQuestions(attemptId: string): Promise<RetryWrongResponse> {
