@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { QuizPage } from '@/pages/QuizPage';
 import { SessionDetailPage } from '@/pages/SessionDetailPage';
 import { SessionsPage } from '@/pages/SessionsPage';
 
@@ -30,6 +31,7 @@ export function App() {
         />
         <Route path="/sessions" element={<SessionsPage />} />
         <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
+        <Route path="/sessions/:sessionId/quiz/:quizId" element={<QuizPage />} />
         {DevMapPreviewPage ? (
           <Route
             path="/map-preview"

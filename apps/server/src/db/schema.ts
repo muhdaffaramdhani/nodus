@@ -153,6 +153,26 @@ export const attempts = pgTable(
   ],
 );
 
+export const quizzes = pgTable(
+  'quizzes',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    question_ids: jsonb('question_ids').$type<string[]>().notNull(),
+    requested_count: integer('requested_count').notNull(),
+    answers: jsonb('answers').$type<AttemptAnswer[]>().notNull().default([]),
+    submitted_attempt_id: text('submitted_attempt_id'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('quizzes_user_id_idx').on(table.user_id),
+    index('quizzes_session_id_idx').on(table.session_id),
+  ],
+);
+
 export const mergeDrafts = pgTable(
   'merge_drafts',
   {

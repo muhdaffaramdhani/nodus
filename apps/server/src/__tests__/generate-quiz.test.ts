@@ -331,4 +331,101 @@ describe('generate-quiz endpoint & service', () => {
     const after = await listQuestionsBySession('user-1', dbCtx.db, 'sess-q1');
     expect(after).toHaveLength(before.length);
   });
+
+  it('membaca kuis via GET /quizzes/:quizId tanpa membocorkan kunci, mengunci jawaban di POST /check, dan mengisolasi user', async () => {
+    const provider: LlmProvider = {
+      async generate() {
+        return {
+          text: JSON.stringify({
+            questions: [
+              {
+                node_id: 'node-r1',
+                type: 'tf',
+                question: 'Pertanyaan unik untuk pengecekan server.',
+                answer_key: 'true',
+                explanation: 'Penjelasan resmi dari server.',
+                difficulty: 'medium',
+              },
+            ],
+          }),
+          tokens_in: 60,
+          tokens_out: 70,
+          model: 'mock-quiz',
+        };
+      },
+    };
+
+    const app = makeTestApp(provider);
+    const genRes = await app.request('/api/sessions/sess-q1/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({ scope: 'all', count: 1 }),
+    });
+    expect(genRes.status).toBe(201);
+    const genBody = (await genRes.json()) as {
+      quiz_id: string;
+      questions: Array<{ id: string }>;
+    };
+    expect(genBody.quiz_id).toBeTruthy();
+
+    // GET sebelum dijawab: tidak ada answer_key / explanation
+    const getRes = await app.request(`/api/quizzes/${genBody.quiz_id}`, {
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as {
+      questions: Array<Record<string, unknown>>;
+      checked_answers: unknown[];
+    };
+    expect(getBody.questions).toHaveLength(1);
+    expect(getBody.questions[0]).not.toHaveProperty('answer_key');
+    expect(getBody.questions[0]).not.toHaveProperty('explanation');
+    expect(getBody.checked_answers).toHaveLength(0);
+
+    // User lain ditolak 404 pada GET dan POST check
+    const otherGet = await app.request(`/api/quizzes/${genBody.quiz_id}`, {
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(otherGet.status).toBe(404);
+
+    const otherCheck = await app.request(`/api/quizzes/${genBody.quiz_id}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-2' },
+      body: JSON.stringify({
+        question_id: genBody.questions[0]!.id,
+        selected_answer: 'true',
+      }),
+    });
+    expect(otherCheck.status).toBe(404);
+
+    // Jawaban pertama diterima dan mengembalikan kunci + penjelasan
+    const checkRes = await app.request(`/api/quizzes/${genBody.quiz_id}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({
+        question_id: genBody.questions[0]!.id,
+        selected_answer: 'false',
+      }),
+    });
+    expect(checkRes.status).toBe(200);
+    const checkBody = (await checkRes.json()) as {
+      is_correct: boolean;
+      correct_answer: string;
+      explanation: string;
+    };
+    expect(checkBody.is_correct).toBe(false);
+    expect(checkBody.correct_answer).toBe('true');
+    expect(checkBody.explanation).toBe('Penjelasan resmi dari server.');
+
+    // Jawaban kedua pada soal yang sama ditolak 409
+    const secondCheck = await app.request(`/api/quizzes/${genBody.quiz_id}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'user-1' },
+      body: JSON.stringify({
+        question_id: genBody.questions[0]!.id,
+        selected_answer: 'true',
+      }),
+    });
+    expect(secondCheck.status).toBe(409);
+  });
 });

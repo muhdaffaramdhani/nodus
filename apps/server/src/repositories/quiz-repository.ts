@@ -1,11 +1,12 @@
 import type { AttemptAnswer } from '@nodus/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
-import { attempts, questions, sessions } from '../db/schema.js';
+import { attempts, questions, quizzes, sessions } from '../db/schema.js';
 import { isSessionOwnedByUser } from './ownership.js';
 
 export type QuestionRow = typeof questions.$inferSelect;
 export type AttemptRow = typeof attempts.$inferSelect;
+export type QuizRow = typeof quizzes.$inferSelect;
 
 export interface CreateQuestionInput {
   id: string;
@@ -201,4 +202,65 @@ export async function deleteAttempt(
     .where(and(eq(attempts.id, attemptId), eq(attempts.user_id, userId)))
     .returning();
   return rows.length > 0;
+}
+
+export async function createQuiz(
+  userId: string,
+  db: AppDatabase,
+  input: {
+    id: string;
+    session_id: string;
+    question_ids: string[];
+    requested_count: number;
+  },
+): Promise<QuizRow | null> {
+  if (!(await isSessionOwnedByUser(userId, db, input.session_id))) {
+    return null;
+  }
+
+  const rows = await db
+    .insert(quizzes)
+    .values({
+      id: input.id,
+      user_id: userId,
+      session_id: input.session_id,
+      question_ids: input.question_ids,
+      requested_count: input.requested_count,
+      answers: [],
+    })
+    .returning();
+  return rows[0] ?? null;
+}
+
+export async function getQuizById(
+  userId: string,
+  db: AppDatabase,
+  quizId: string,
+): Promise<QuizRow | null> {
+  const rows = await db
+    .select({ quiz: quizzes })
+    .from(quizzes)
+    .innerJoin(sessions, eq(quizzes.session_id, sessions.id))
+    .where(and(eq(quizzes.id, quizId), eq(sessions.user_id, userId), eq(quizzes.user_id, userId)))
+    .limit(1);
+  return rows[0]?.quiz ?? null;
+}
+
+export async function updateQuizAnswers(
+  userId: string,
+  db: AppDatabase,
+  quizId: string,
+  answers: AttemptAnswer[],
+): Promise<QuizRow | null> {
+  const existing = await getQuizById(userId, db, quizId);
+  if (!existing) {
+    return null;
+  }
+
+  const rows = await db
+    .update(quizzes)
+    .set({ answers })
+    .where(and(eq(quizzes.id, quizId), eq(quizzes.user_id, userId)))
+    .returning();
+  return rows[0] ?? null;
 }
