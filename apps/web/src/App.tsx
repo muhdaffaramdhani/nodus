@@ -1,6 +1,9 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { SessionDetailPage } from '@/pages/SessionDetailPage';
 import { SessionsPage } from '@/pages/SessionsPage';
+
+const DevMapPreviewPage = import.meta.env.DEV ? lazy(() => import('@/pages/MapPreviewPage')) : null;
 
 function PlaceholderPage({ title, subtitle }: { title: string; subtitle: string }) {
   return (
@@ -27,6 +30,16 @@ export function App() {
         />
         <Route path="/sessions" element={<SessionsPage />} />
         <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
+        {DevMapPreviewPage ? (
+          <Route
+            path="/map-preview"
+            element={
+              <Suspense fallback={null}>
+                <DevMapPreviewPage />
+              </Suspense>
+            }
+          />
+        ) : null}
         <Route
           path="/sessions/:sessionId/quiz"
           element={<PlaceholderPage title="Mode Kuis" subtitle="Kuis terhubung ke simpul peta." />}
