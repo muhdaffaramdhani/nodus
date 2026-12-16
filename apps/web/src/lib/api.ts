@@ -1,4 +1,9 @@
-import type { DocumentFileType, DocumentStatus } from '@nodus/shared';
+import type {
+  DocumentFileType,
+  DocumentStatus,
+  GenerateQuizRequest,
+  PublicQuizQuestion,
+} from '@nodus/shared';
 
 export interface SessionItem {
   id: string;
@@ -133,4 +138,54 @@ export interface SessionMapResponse {
 
 export async function getSessionMap(sessionId: string): Promise<SessionMapResponse> {
   return requestJson<SessionMapResponse>(`/api/sessions/${sessionId}/map`);
+}
+
+export interface GenerateQuizResponse {
+  quiz_id: string;
+  requested_count: number;
+  generated_count: number;
+  questions: PublicQuizQuestion[];
+}
+
+export interface CheckedAnswerItem {
+  question_id: string;
+  selected_answer: string;
+  is_correct: boolean;
+  correct_answer: string;
+  explanation: string;
+}
+
+export interface GetQuizResponse {
+  quiz_id: string;
+  session_id: string;
+  requested_count: number;
+  generated_count: number;
+  questions: PublicQuizQuestion[];
+  checked_answers: CheckedAnswerItem[];
+}
+
+export async function generateQuiz(
+  sessionId: string,
+  payload: Partial<GenerateQuizRequest>,
+): Promise<GenerateQuizResponse> {
+  return requestJson<GenerateQuizResponse>(`/api/sessions/${sessionId}/generate-quiz`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getQuiz(quizId: string): Promise<GetQuizResponse> {
+  return requestJson<GetQuizResponse>(`/api/quizzes/${quizId}`);
+}
+
+export async function checkQuizAnswer(
+  quizId: string,
+  payload: { question_id: string; selected_answer: string },
+): Promise<CheckedAnswerItem> {
+  return requestJson<CheckedAnswerItem>(`/api/quizzes/${quizId}/check`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }

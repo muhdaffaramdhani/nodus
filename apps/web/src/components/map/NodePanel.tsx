@@ -1,5 +1,6 @@
-import { ChevronRight, FileText, Link2, X } from 'lucide-react';
+import { ChevronRight, FileText, Link2, Sparkles, X } from 'lucide-react';
 import { Fragment } from 'react';
+import { Button } from '@/components/ui/button';
 import type { RawMapNode } from './layout';
 import {
   formatSourceCitation,
@@ -15,6 +16,7 @@ export interface NodePanelProps {
   sourceDocument?: SourceDocumentInfo;
   onSelectNode: (nodeId: string) => void;
   onClose: () => void;
+  onPracticeNode?: (nodeId: string) => void;
 }
 
 export function NodePanel({
@@ -25,6 +27,7 @@ export function NodePanel({
   sourceDocument,
   onSelectNode,
   onClose,
+  onPracticeNode,
 }: NodePanelProps) {
   const detailText =
     node.detail && node.detail.trim().length > 0 ? node.detail : 'Tidak ada rincian tambahan.';
@@ -143,6 +146,16 @@ export function NodePanel({
           <p className="text-foreground text-xs font-medium break-words">{sourceLabel}</p>
         </div>
       </section>
+
+      {onPracticeNode ? (
+        <>
+          <div className="bg-border h-px w-full shrink-0" aria-hidden="true" />
+          <Button type="button" className="w-full shrink-0" onClick={() => onPracticeNode(node.id)}>
+            <Sparkles className="size-4" aria-hidden="true" />
+            <span>Latih simpul ini</span>
+          </Button>
+        </>
+      ) : null}
     </aside>
   );
 }

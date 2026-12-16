@@ -1,7 +1,7 @@
 import { DEFAULT_MAX_UPLOAD_BYTES } from '@nodus/shared';
-import { ArrowLeft, FileText, Plus } from 'lucide-react';
+import { ArrowLeft, FileText, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -11,6 +11,7 @@ import type { LayoutInput } from '@/components/map/layout';
 import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/map/node-details';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { QuizSetupDialog } from '@/components/quiz/QuizSetupDialog';
 import { DraftBanner } from '@/components/workspace/DraftBanner';
 import { MobileBottomSheet } from '@/components/workspace/MobileBottomSheet';
 import {
@@ -32,6 +33,7 @@ import {
 
 export function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
   const [session, setSession] = useState<SessionItem | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [mapData, setMapData] = useState<LayoutInput | null>(null);
@@ -42,6 +44,8 @@ export function SessionDetailPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [docsSheetOpen, setDocsSheetOpen] = useState(false);
   const [draftDismissed, setDraftDismissed] = useState(false);
+  const [quizSetupOpen, setQuizSetupOpen] = useState(false);
+  const [quizTargetNodeId, setQuizTargetNodeId] = useState<string | null>(null);
 
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
@@ -165,6 +169,11 @@ export function SessionDetailPage() {
     ? docById.get(selectedNode.source_doc_id)
     : undefined;
 
+  const openQuizSetup = useCallback((nodeId: string | null) => {
+    setQuizTargetNodeId(nodeId);
+    setQuizSetupOpen(true);
+  }, []);
+
   const hasMap = Boolean(mapData && mapData.nodes.length > 0);
 
   return (
@@ -186,16 +195,24 @@ export function SessionDetailPage() {
           </h1>
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="shrink-0 md:hidden"
-          onClick={() => setDocsSheetOpen(true)}
-        >
-          <FileText className="size-4" aria-hidden="true" />
-          <span>Dokumen ({documents.length})</span>
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {hasMap ? (
+            <Button type="button" size="sm" onClick={() => openQuizSetup(null)}>
+              <Sparkles className="size-4" aria-hidden="true" />
+              <span>Latih sekarang</span>
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="shrink-0 md:hidden"
+            onClick={() => setDocsSheetOpen(true)}
+          >
+            <FileText className="size-4" aria-hidden="true" />
+            <span>Dokumen ({documents.length})</span>
+          </Button>
+        </div>
       </div>
 
       {isOffline ? <OfflineBanner /> : null}
@@ -261,6 +278,7 @@ export function SessionDetailPage() {
               sourceDocument={sourceDocument}
               onSelectNode={(id) => setSelectedNodeId(id)}
               onClose={() => setSelectedNodeId(null)}
+              onPracticeNode={(id) => openQuizSetup(id)}
             />
           </div>
         ) : null}
@@ -277,6 +295,7 @@ export function SessionDetailPage() {
             sourceDocument={sourceDocument}
             onSelectNode={(id) => setSelectedNodeId(id)}
             onClose={() => setSelectedNodeId(null)}
+            onPracticeNode={(id) => openQuizSetup(id)}
           />
         ) : null}
       </MobileBottomSheet>
@@ -307,6 +326,20 @@ export function SessionDetailPage() {
       <Dialog open={uploadOpen} onClose={() => setUploadOpen(false)} title="Unggah Dokumen Materi">
         <UploadZone maxBytes={maxUploadBytes} onUpload={handleUpload} />
       </Dialog>
+
+      {sessionId && mapData ? (
+        <QuizSetupDialog
+          open={quizSetupOpen}
+          onClose={() => setQuizSetupOpen(false)}
+          sessionId={sessionId}
+          nodes={mapData.nodes}
+          initialNodeId={quizTargetNodeId}
+          onQuizCreated={(quizId) => {
+            setQuizSetupOpen(false);
+            void navigate(`/sessions/${sessionId}/quiz/${quizId}`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

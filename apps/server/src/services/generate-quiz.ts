@@ -14,6 +14,7 @@ import type { LlmService } from '../llm/client.js';
 import { buildQuizPrompt } from '../llm/prompts.js';
 import {
   createQuestion,
+  createQuiz,
   getSessionById,
   listAttemptsBySession,
   listNodesBySession,
@@ -37,6 +38,7 @@ export class QuizGenerationError extends Error {
 }
 
 export interface GenerateQuizResult {
+  quiz_id: string;
   requested_count: number;
   generated_count: number;
   questions: PublicQuizQuestion[];
@@ -279,7 +281,16 @@ export async function generateQuizForSession(params: {
     }
   }
 
+  const quizId = randomUUID();
+  await createQuiz(userId, db, {
+    id: quizId,
+    session_id: sessionId,
+    question_ids: savedPublicQuestions.map((q) => q.id),
+    requested_count: request.count,
+  });
+
   return {
+    quiz_id: quizId,
     requested_count: request.count,
     generated_count: savedPublicQuestions.length,
     questions: savedPublicQuestions,
