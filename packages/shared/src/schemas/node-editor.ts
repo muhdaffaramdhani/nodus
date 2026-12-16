@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import { MAX_DETAIL_CHARS, nodeLabelSchema } from './ai-map.js';
+import { MAX_DETAIL_CHARS, MAX_LABEL_CHARS, nodeLabelSchema } from './ai-map.js';
 
 export const MAX_MANUAL_NODES_PER_MAP = 200;
+export const MIN_NODE_POS = -50000;
+export const MAX_NODE_POS = 50000;
 
 export const manualNodeDetailSchema = z
   .string()
@@ -38,3 +40,35 @@ export const deleteNodeResponseSchema = z.object({
   deleted_node_ids: z.array(z.string()),
 });
 export type DeleteNodeResponse = z.infer<typeof deleteNodeResponseSchema>;
+
+export const moveNodePositionSchema = z.object({
+  pos_x: z.number().finite().min(MIN_NODE_POS).max(MAX_NODE_POS),
+  pos_y: z.number().finite().min(MIN_NODE_POS).max(MAX_NODE_POS),
+});
+export type MoveNodePositionRequest = z.infer<typeof moveNodePositionSchema>;
+
+export const resetLayoutResponseSchema = z.object({
+  ok: z.literal(true),
+  reset_count: z.number().int().min(0),
+});
+export type ResetLayoutResponse = z.infer<typeof resetLayoutResponseSchema>;
+
+export const createLinkRequestSchema = z
+  .object({
+    from_node: z.string().trim().min(1, 'Simpul asal wajib dipilih'),
+    to_node: z.string().trim().min(1, 'Simpul tujuan wajib dipilih'),
+    label: z
+      .string()
+      .trim()
+      .min(1, 'Label hubungan tidak boleh kosong')
+      .max(MAX_LABEL_CHARS, `Label hubungan maksimal ${MAX_LABEL_CHARS} karakter`),
+  })
+  .refine((data) => data.from_node !== data.to_node, {
+    message: 'Tidak dapat membuat hubungan ke simpul yang sama',
+  });
+export type CreateLinkRequest = z.infer<typeof createLinkRequestSchema>;
+
+export const deleteLinkResponseSchema = z.object({
+  ok: z.literal(true),
+});
+export type DeleteLinkResponse = z.infer<typeof deleteLinkResponseSchema>;

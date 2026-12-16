@@ -1,16 +1,20 @@
 import type {
   ApplyMergeResponse,
   AttemptResultResponse,
+  CreateLinkRequest,
   CreateNodeRequest,
   DeleteDocumentPreviewResponse,
   DeleteDocumentResponse,
+  DeleteLinkResponse,
   DeleteNodePreviewResponse,
   DeleteNodeResponse,
   DocumentFileType,
   DocumentStatus,
   GenerateQuizRequest,
   MergeDraft,
+  MoveNodePositionRequest,
   PublicQuizQuestion,
+  ResetLayoutResponse,
   RetryWrongResponse,
   SubmitAttemptResponse,
   UpdateNodeRequest,
@@ -153,6 +157,40 @@ export async function getDeleteNodePreview(nodeId: string): Promise<DeleteNodePr
 
 export async function deleteNode(nodeId: string): Promise<DeleteNodeResponse> {
   return requestJson<DeleteNodeResponse>(`/api/nodes/${nodeId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateNodePosition(
+  nodeId: string,
+  payload: MoveNodePositionRequest,
+): Promise<MapNodeItem> {
+  const body = await requestJson<{ node: MapNodeItem }>(`/api/nodes/${nodeId}/position`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return body.node;
+}
+
+export async function resetSessionLayout(sessionId: string): Promise<ResetLayoutResponse> {
+  return requestJson<ResetLayoutResponse>(`/api/sessions/${sessionId}/reset-layout`, {
+    method: 'POST',
+  });
+}
+
+export async function createManualLink(
+  sessionId: string,
+  payload: CreateLinkRequest,
+): Promise<MapLinkItem> {
+  const body = await requestJson<{ link: MapLinkItem }>(`/api/sessions/${sessionId}/links`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return body.link;
+}
+
+export async function deleteManualLink(linkId: string): Promise<DeleteLinkResponse> {
+  return requestJson<DeleteLinkResponse>(`/api/links/${linkId}`, {
     method: 'DELETE',
   });
 }

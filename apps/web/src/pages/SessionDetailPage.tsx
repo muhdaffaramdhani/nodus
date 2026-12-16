@@ -13,12 +13,14 @@ import { DeleteDocumentDialog } from '@/components/documents/DeleteDocumentDialo
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { AddLinkDialog } from '@/components/map/AddLinkDialog';
 import { AddNodeDialog } from '@/components/map/AddNodeDialog';
 import { DeleteNodeDialog } from '@/components/map/DeleteNodeDialog';
 import { EditToolbar } from '@/components/map/EditToolbar';
 import { MapCanvas } from '@/components/map/MapCanvas';
 import { NodePanel } from '@/components/map/NodePanel';
 import { NodePanelEdit } from '@/components/map/NodePanelEdit';
+import { ResetLayoutDialog } from '@/components/map/ResetLayoutDialog';
 import type { LayoutInput } from '@/components/map/layout';
 import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/map/node-details';
 import { Button } from '@/components/ui/button';
@@ -35,14 +37,18 @@ import {
 } from '@/components/workspace/WorkspaceStates';
 import { useSessionPolling } from '@/hooks/useSessionPolling';
 import {
+  createManualLink,
   createManualNode,
+  deleteManualLink,
   getAttemptResult,
   getSession,
   getSessionMap,
   listDocuments,
   listPendingMergeDrafts,
+  resetSessionLayout,
   retryWrongQuestions,
   updateNode,
+  updateNodePosition,
   uploadDocument,
   type DocumentItem,
   type SessionItem,
@@ -89,6 +95,8 @@ export function SessionDetailPage() {
   const [focusLabelTrigger, setFocusLabelTrigger] = useState(0);
   const [addNodeMode, setAddNodeMode] = useState<'child' | 'sibling' | null>(null);
   const [deleteNodeId, setDeleteNodeId] = useState<string | null>(null);
+  const [linkDraft, setLinkDraft] = useState<{ fromId: string; toId: string | null } | null>(null);
+  const [resetLayoutOpen, setResetLayoutOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!sessionId) {
@@ -274,6 +282,55 @@ export function SessionDetailPage() {
     void reloadMapOnly();
   };
 
+  const handleNodeDragStop = useCallback(
+    async (nodeId: string, pos: { x: number; y: number }) => {
+      try {
+        const updated = await updateNodePosition(nodeId, { pos_x: pos.x, pos_y: pos.y });
+        setMapData((prev) =>
+          prev
+            ? {
+                ...prev,
+                nodes: prev.nodes.map((n) => (n.id === updated.id ? updated : n)),
+              }
+            : prev,
+        );
+      } catch {
+        // Biarkan reload mengembalikan posisi tersimpan bila gagal
+        void reloadMapOnly();
+      }
+    },
+    [reloadMapOnly],
+  );
+
+  const handleAddLinkSubmit = async (payload: {
+    from_node: string;
+    to_node: string;
+    label: string;
+  }) => {
+    if (!sessionId) {
+      return;
+    }
+    const created = await createManualLink(sessionId, payload);
+    setLinkDraft(null);
+    setMapData((prev) => (prev ? { ...prev, links: [...(prev.links ?? []), created] } : prev));
+  };
+
+  const handleDeleteLink = useCallback(async (linkId: string) => {
+    await deleteManualLink(linkId);
+    setMapData((prev) =>
+      prev ? { ...prev, links: (prev.links ?? []).filter((l) => l.id !== linkId) } : prev,
+    );
+  }, []);
+
+  const handleResetLayoutConfirm = async () => {
+    if (!sessionId) {
+      return;
+    }
+    await resetSessionLayout(sessionId);
+    setResetLayoutOpen(false);
+    await reloadMapOnly();
+  };
+
   const nodeById = useMemo(
     () => new Map((mapData?.nodes ?? []).map((node) => [node.id, node])),
     [mapData],
@@ -451,6 +508,10 @@ export function SessionDetailPage() {
                 retryWrongLoading={retryingWrong}
                 newNodeIds={newNodeIds}
                 onClearNewBadges={handleClearNewBadges}
+                editMode={editMode}
+                onNodeDragStop={(nodeId, pos) => void handleNodeDragStop(nodeId, pos)}
+                onConnectNodes={(fromId, toId) => setLinkDraft({ fromId, toId })}
+                onDeleteLink={(linkId) => void handleDeleteLink(linkId)}
               />
               {editMode ? (
                 <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
@@ -466,6 +527,12 @@ export function SessionDetailPage() {
                           setDeleteNodeId(selectedNode.id);
                         }
                       }}
+                      onConnect={() => {
+                        if (selectedNode) {
+                          setLinkDraft({ fromId: selectedNode.id, toId: null });
+                        }
+                      }}
+                      onResetLayout={() => setResetLayoutOpen(true)}
                       onExitEdit={() => setEditMode(false)}
                     />
                   </div>
@@ -509,6 +576,7 @@ export function SessionDetailPage() {
                 onSelectNode={(id) => setSelectedNodeId(id)}
                 onClose={() => setSelectedNodeId(null)}
                 onPracticeNode={(id) => openQuizSetup(id)}
+                onDeleteLink={editMode ? (linkId) => void handleDeleteLink(linkId) : undefined}
               />
             )}
           </div>
@@ -541,6 +609,7 @@ export function SessionDetailPage() {
               onSelectNode={(id) => setSelectedNodeId(id)}
               onClose={() => setSelectedNodeId(null)}
               onPracticeNode={(id) => openQuizSetup(id)}
+              onDeleteLink={editMode ? (linkId) => void handleDeleteLink(linkId) : undefined}
             />
           )
         ) : null}
@@ -621,6 +690,21 @@ export function SessionDetailPage() {
         nodeLabel={deleteNodeId ? nodeById.get(deleteNodeId)?.label : undefined}
         onClose={() => setDeleteNodeId(null)}
         onDeleted={handleNodeDeleted}
+      />
+
+      <AddLinkDialog
+        open={Boolean(linkDraft)}
+        fromNode={linkDraft ? (nodeById.get(linkDraft.fromId) ?? null) : null}
+        initialToNodeId={linkDraft?.toId ?? null}
+        allNodes={mapData?.nodes ?? []}
+        onClose={() => setLinkDraft(null)}
+        onSubmit={handleAddLinkSubmit}
+      />
+
+      <ResetLayoutDialog
+        open={resetLayoutOpen}
+        onClose={() => setResetLayoutOpen(false)}
+        onConfirm={handleResetLayoutConfirm}
       />
     </div>
   );

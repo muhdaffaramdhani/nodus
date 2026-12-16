@@ -4,12 +4,14 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
+  type Connection,
+  type Edge,
   type Node,
   type NodeTypes,
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { AlertTriangle, Loader2, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, Loader2, RotateCcw, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConceptNode } from './ConceptNode';
@@ -40,6 +42,10 @@ export interface MapCanvasProps {
   retryWrongLoading?: boolean;
   newNodeIds?: readonly string[];
   onClearNewBadges?: () => void;
+  editMode?: boolean;
+  onNodeDragStop?: (nodeId: string, position: { x: number; y: number }) => void;
+  onConnectNodes?: (fromNodeId: string, toNodeId: string) => void;
+  onDeleteLink?: (linkId: string) => void;
 }
 
 export function MapCanvas({
@@ -52,6 +58,10 @@ export function MapCanvas({
   retryWrongLoading = false,
   newNodeIds = [],
   onClearNewBadges,
+  editMode = false,
+  onNodeDragStop,
+  onConnectNodes,
+  onDeleteLink,
 }: MapCanvasProps) {
   const graphIndex = useMemo(() => buildGraphIndex(data.nodes), [data.nodes]);
 
@@ -60,6 +70,8 @@ export function MapCanvas({
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [dragPositions, setDragPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
   const reactFlowRef = useRef<ReactFlowInstance<Node<ConceptNodeData>> | null>(null);
   const lastCanvasClickRef = useRef<string | null>(null);
@@ -73,6 +85,8 @@ export function MapCanvas({
     setSearchInput('');
     setDebouncedQuery('');
     setActiveMatchIndex(0);
+    setDragPositions({});
+    setSelectedEdgeId(null);
     lastCanvasClickRef.current = null;
     pendingFocusNodeIdRef.current = null;
   }, [data, graphIndex.maxLevel]);
@@ -239,8 +253,10 @@ export function MapCanvas({
         }
       }
 
+      const overridePos = dragPositions[node.id];
       return {
         ...node,
+        position: overridePos ?? node.position,
         selected: node.id === selectedNodeId,
         data: {
           ...node.data,
@@ -251,12 +267,15 @@ export function MapCanvas({
           quizWrong: isQuizWrong,
           quizDimmed: hasQuizHighlight && !isQuizWrong,
           isNew: newNodeSet.has(node.id),
+          showEditHandles: Boolean(editMode),
           onToggleCollapse: handleToggleCollapse,
         },
       };
     });
   }, [
     layout.nodes,
+    dragPositions,
+    editMode,
     graphIndex.childrenById,
     filtered.hiddenDescendantsById,
     filtered.hasActiveSearch,
@@ -331,6 +350,75 @@ export function MapCanvas({
     });
   }, [filtered.visibleHighlightedIds, nodes]);
 
+  const edges = useMemo<Edge[]>(() => {
+    return layout.edges.map((edge) => {
+      const isCross = edge.id.startsWith('link-');
+      if (!isCross) {
+        return { ...edge, selectable: false, deletable: false, focusable: false };
+      }
+      const isSelected = Boolean(editMode && edge.id === selectedEdgeId);
+      return {
+        ...edge,
+        selectable: Boolean(editMode),
+        deletable: false,
+        focusable: Boolean(editMode),
+        selected: isSelected,
+        style: {
+          ...edge.style,
+          strokeWidth: isSelected ? 2.5 : 1.5,
+        },
+      };
+    });
+  }, [layout.edges, editMode, selectedEdgeId]);
+
+  const selectedCrossLinkId =
+    editMode && selectedEdgeId && selectedEdgeId.startsWith('link-')
+      ? selectedEdgeId.slice('link-'.length)
+      : null;
+
+  useEffect(() => {
+    if (!editMode) {
+      setSelectedEdgeId(null);
+    }
+  }, [editMode]);
+
+  useEffect(() => {
+    if (!selectedCrossLinkId || !onDeleteLink) {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      e.preventDefault();
+      onDeleteLink(selectedCrossLinkId);
+      setSelectedEdgeId(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedCrossLinkId, onDeleteLink]);
+
+  const handleNodeDrag = useCallback((_event: unknown, node: Node<ConceptNodeData>) => {
+    setDragPositions((prev) => ({
+      ...prev,
+      [node.id]: { x: node.position.x, y: node.position.y },
+    }));
+  }, []);
+
+  const handleConnect = useCallback(
+    (conn: Connection) => {
+      if (!editMode || !conn.source || !conn.target || conn.source === conn.target) {
+        return;
+      }
+      onConnectNodes?.(conn.source, conn.target);
+    },
+    [editMode, onConnectNodes],
+  );
+
   return (
     <div
       className="bg-background relative h-full w-full"
@@ -391,6 +479,24 @@ export function MapCanvas({
           </div>
         ) : null}
 
+        {selectedCrossLinkId && onDeleteLink ? (
+          <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] px-3 py-1.5 text-xs text-[var(--color-status-danger-fg)] shadow-sm">
+            <span>Hubungan dipilih</span>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                onDeleteLink(selectedCrossLinkId);
+                setSelectedEdgeId(null);
+              }}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              <span>Hapus hubungan</span>
+            </Button>
+          </div>
+        ) : null}
+
         <MapToolbar
           className="pointer-events-auto max-w-full"
           searchInput={searchInput}
@@ -410,26 +516,45 @@ export function MapCanvas({
       </div>
       <ReactFlow
         nodes={nodes}
-        edges={layout.edges}
+        edges={edges}
         nodeTypes={nodeTypes}
         onInit={(instance) => {
           reactFlowRef.current = instance;
         }}
+        onNodeDrag={editMode ? handleNodeDrag : undefined}
+        onNodeDragStop={
+          editMode && onNodeDragStop
+            ? (_event, node) => {
+                onNodeDragStop(node.id, {
+                  x: Math.round(node.position.x),
+                  y: Math.round(node.position.y),
+                });
+              }
+            : undefined
+        }
+        onConnect={editMode ? handleConnect : undefined}
         onNodeClick={(_event, node) => {
           lastCanvasClickRef.current = node.id;
+          setSelectedEdgeId(null);
           onSelectNode?.(node.id);
         }}
+        onEdgeClick={(_event, edge) => {
+          if (editMode && edge.id.startsWith('link-')) {
+            setSelectedEdgeId(edge.id);
+          }
+        }}
         onPaneClick={() => {
+          setSelectedEdgeId(null);
           onSelectNode?.(null);
         }}
         fitView
         fitViewOptions={{ padding: 0.2 }}
         minZoom={0.2}
         maxZoom={2}
-        nodesDraggable={false}
-        nodesConnectable={false}
+        nodesDraggable={Boolean(editMode)}
+        nodesConnectable={Boolean(editMode)}
         nodesFocusable
-        edgesFocusable
+        edgesFocusable={Boolean(editMode)}
         proOptions={{ hideAttribution: true }}
       >
         <Background

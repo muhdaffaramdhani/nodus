@@ -13,6 +13,8 @@ export interface RawMapNode {
   source_doc_id?: string | null;
   source_page?: number | null;
   edited_by_user?: boolean;
+  pos_x?: number;
+  pos_y?: number;
 }
 
 export interface RawMapLink {
@@ -36,6 +38,7 @@ export type ConceptNodeData = {
   quizWrong?: boolean;
   quizDimmed?: boolean;
   isNew?: boolean;
+  showEditHandles?: boolean;
   onToggleCollapse?: (nodeId: string) => void;
 };
 
@@ -78,6 +81,9 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
         source: node.parent_id,
         target: node.id,
         type: 'smoothstep',
+        selectable: false,
+        deletable: false,
+        focusable: false,
         style: {
           stroke: 'var(--color-border-strong)',
           strokeWidth: 1.5,
@@ -88,15 +94,52 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
 
   dagre.layout(graph);
 
+  const manualBoxes: Array<{ x: number; y: number }> = [];
+  for (const node of input.nodes) {
+    if (
+      typeof node.pos_x === 'number' &&
+      typeof node.pos_y === 'number' &&
+      (node.pos_x !== 0 || node.pos_y !== 0)
+    ) {
+      manualBoxes.push({ x: node.pos_x, y: node.pos_y });
+    }
+  }
+
+  const placedBoxes: Array<{ x: number; y: number }> = [...manualBoxes];
   const flowNodes: Node<ConceptNodeData>[] = input.nodes.map((node) => {
-    const pos = graph.node(node.id) as { x: number; y: number };
+    const hasManualPos =
+      typeof node.pos_x === 'number' &&
+      typeof node.pos_y === 'number' &&
+      (node.pos_x !== 0 || node.pos_y !== 0);
+
+    let x: number;
+    let y: number;
+
+    if (hasManualPos && node.pos_x !== undefined && node.pos_y !== undefined) {
+      x = Math.round(node.pos_x);
+      y = Math.round(node.pos_y);
+    } else {
+      const pos = graph.node(node.id) as { x: number; y: number };
+      x = Math.round(pos.x - NODE_WIDTH / 2);
+      y = Math.round(pos.y - NODE_HEIGHT / 2);
+
+      // Hindari menumpuk simpul baru di atas simpul yang sudah dipindahkan manual
+      if (manualBoxes.length > 0) {
+        while (
+          placedBoxes.some(
+            (b) => Math.abs(b.x - x) < NODE_WIDTH + 16 && Math.abs(b.y - y) < NODE_HEIGHT + 16,
+          )
+        ) {
+          y += NODE_HEIGHT + 24;
+        }
+        placedBoxes.push({ x, y });
+      }
+    }
+
     return {
       id: node.id,
       type: 'concept',
-      position: {
-        x: Math.round(pos.x - NODE_WIDTH / 2),
-        y: Math.round(pos.y - NODE_HEIGHT / 2),
-      },
+      position: { x, y },
       data: {
         label: node.label,
         level: node.level,
@@ -112,6 +155,7 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
     target: link.to_node,
     label: link.label,
     type: 'smoothstep',
+    data: { linkId: link.id, isCrossLink: true },
     style: {
       stroke: 'var(--color-primary-500)',
       strokeWidth: 1.5,

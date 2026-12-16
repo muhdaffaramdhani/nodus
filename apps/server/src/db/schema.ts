@@ -140,6 +140,7 @@ export const links = pgTable(
   (table) => [
     index('links_user_id_idx').on(table.user_id),
     index('links_session_id_idx').on(table.session_id),
+    uniqueIndex('links_session_from_to_uidx').on(table.session_id, table.from_node, table.to_node),
   ],
 );
 

@@ -1,6 +1,7 @@
 import type { RawMapLink, RawMapNode } from './layout';
 
 export interface RelatedConceptItem {
+  linkId: string;
   node: RawMapNode;
   linkLabel: string;
 }
@@ -77,6 +78,7 @@ export function getRelatedNodes(
 
     seen.add(otherId);
     items.push({
+      linkId: link.id,
       node: otherNode,
       linkLabel: link.label,
     });
