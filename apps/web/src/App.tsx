@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { SessionsPage } from '@/pages/SessionsPage';
 
 function PlaceholderPage({ title, subtitle }: { title: string; subtitle: string }) {
   return (
@@ -23,10 +24,7 @@ export function App() {
           path="/login"
           element={<PlaceholderPage title="Masuk ke Nodus" subtitle="Halaman login." />}
         />
-        <Route
-          path="/sessions"
-          element={<PlaceholderPage title="Daftar Sesi" subtitle="Daftar sesi mind map Anda." />}
-        />
+        <Route path="/sessions" element={<SessionsPage />} />
         <Route
           path="/sessions/:sessionId"
           element={
