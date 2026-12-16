@@ -15,8 +15,8 @@ export interface CreateNodeInput {
   label: string;
   detail: string;
   level: number;
-  source_doc_id: string;
-  source_page: number;
+  source_doc_id: string | null;
+  source_page: number | null;
   edited_by_user?: boolean;
   pos_x?: number;
   pos_y?: number;

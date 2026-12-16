@@ -1,5 +1,5 @@
 import type { DeleteDocumentPreviewResponse, DeleteDocumentResponse } from '@nodus/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import {
   documents,
@@ -8,10 +8,10 @@ import {
   nodes,
   nodeSources,
   questions,
-  quizzes,
   sessions,
 } from '../db/schema.js';
 import { buildDocumentDeletePlan } from '../services/delete-document-plan.js';
+import { cleanupDeletedNodesInTransaction } from './node-cleanup.js';
 
 type QueryClient = AppDatabase;
 
@@ -148,47 +148,15 @@ export async function deleteDocumentInTransaction(
         .where(and(eq(nodes.id, upd.id), eq(nodes.user_id, userId)));
     }
 
-    if (plan.deleteQuestionIds.length > 0) {
-      const deletedQuestionSet = new Set(plan.deleteQuestionIds);
-      const sessionQuizzes = await tx
-        .select()
-        .from(quizzes)
-        .where(and(eq(quizzes.session_id, doc.session_id), eq(quizzes.user_id, userId)));
-
-      for (const quiz of sessionQuizzes) {
-        const nextQuestionIds = quiz.question_ids.filter((qId) => !deletedQuestionSet.has(qId));
-        if (nextQuestionIds.length === quiz.question_ids.length) {
-          continue;
-        }
-        if (nextQuestionIds.length === 0) {
-          await tx.delete(quizzes).where(and(eq(quizzes.id, quiz.id), eq(quizzes.user_id, userId)));
-        } else {
-          const nextAnswers = quiz.answers.filter((a) => !deletedQuestionSet.has(a.question_id));
-          await tx
-            .update(quizzes)
-            .set({ question_ids: nextQuestionIds, answers: nextAnswers })
-            .where(and(eq(quizzes.id, quiz.id), eq(quizzes.user_id, userId)));
-        }
-      }
-    }
-
-    if (plan.invalidatedOtherDraftIds.length > 0) {
-      await tx
-        .update(mergeDrafts)
-        .set({ status: 'rejected' })
-        .where(
-          and(
-            inArray(mergeDrafts.id, plan.invalidatedOtherDraftIds),
-            eq(mergeDrafts.user_id, userId),
-          ),
-        );
-    }
-
-    if (plan.deleteNodeIds.length > 0) {
-      await tx
-        .delete(nodes)
-        .where(and(inArray(nodes.id, plan.deleteNodeIds), eq(nodes.user_id, userId)));
-    }
+    const { invalidatedDraftsCount } = await cleanupDeletedNodesInTransaction(
+      tx as unknown as AppDatabase,
+      {
+        userId,
+        sessionId: doc.session_id,
+        deleteNodeIds: plan.deleteNodeIds,
+        excludeDocumentId: doc.id,
+      },
+    );
 
     const deletedDocs = await tx
       .delete(documents)
@@ -209,7 +177,7 @@ export async function deleteDocumentInTransaction(
         reparented_node_ids: plan.preview.nodes_to_reparent.map((n) => n.id),
         deleted_links_count: plan.preview.links_to_delete_count,
         deleted_questions_count: plan.deleteQuestionIds.length,
-        invalidated_drafts_count: plan.invalidatedOtherDraftIds.length,
+        invalidated_drafts_count: invalidatedDraftsCount,
       },
     };
   });

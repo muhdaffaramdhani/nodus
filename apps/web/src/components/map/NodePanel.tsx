@@ -31,7 +31,10 @@ export function NodePanel({
 }: NodePanelProps) {
   const detailText =
     node.detail && node.detail.trim().length > 0 ? node.detail : 'Tidak ada rincian tambahan.';
-  const sourceLabel = formatSourceCitation(sourceDocument, node.source_page);
+  const sourceLabel =
+    node.source_doc_id == null && node.source_page == null
+      ? 'Dibuat manual'
+      : formatSourceCitation(sourceDocument, node.source_page);
 
   return (
     <aside

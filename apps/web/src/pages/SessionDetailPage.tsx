@@ -1,14 +1,24 @@
 import { DEFAULT_MAX_UPLOAD_BYTES } from '@nodus/shared';
-import type { ApplyMergeResponse, DeleteDocumentResponse, MergeDraft } from '@nodus/shared';
-import { ArrowLeft, FileText, GitMerge, Plus, Sparkles } from 'lucide-react';
+import type {
+  ApplyMergeResponse,
+  DeleteDocumentResponse,
+  DeleteNodeResponse,
+  MergeDraft,
+  UpdateNodeRequest,
+} from '@nodus/shared';
+import { ArrowLeft, FileText, GitMerge, Pencil, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DeleteDocumentDialog } from '@/components/documents/DeleteDocumentDialog';
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { AddNodeDialog } from '@/components/map/AddNodeDialog';
+import { DeleteNodeDialog } from '@/components/map/DeleteNodeDialog';
+import { EditToolbar } from '@/components/map/EditToolbar';
 import { MapCanvas } from '@/components/map/MapCanvas';
 import { NodePanel } from '@/components/map/NodePanel';
+import { NodePanelEdit } from '@/components/map/NodePanelEdit';
 import type { LayoutInput } from '@/components/map/layout';
 import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/map/node-details';
 import { Button } from '@/components/ui/button';
@@ -25,12 +35,14 @@ import {
 } from '@/components/workspace/WorkspaceStates';
 import { useSessionPolling } from '@/hooks/useSessionPolling';
 import {
+  createManualNode,
   getAttemptResult,
   getSession,
   getSessionMap,
   listDocuments,
   listPendingMergeDrafts,
   retryWrongQuestions,
+  updateNode,
   uploadDocument,
   type DocumentItem,
   type SessionItem,
@@ -73,6 +85,10 @@ export function SessionDetailPage() {
   const activeSessionRef = useRef(sessionId);
   activeSessionRef.current = sessionId;
   const [pendingDeleteDocId, setPendingDeleteDocId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [focusLabelTrigger, setFocusLabelTrigger] = useState(0);
+  const [addNodeMode, setAddNodeMode] = useState<'child' | 'sibling' | null>(null);
+  const [deleteNodeId, setDeleteNodeId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!sessionId) {
@@ -220,6 +236,44 @@ export function SessionDetailPage() {
     void reloadMapOnly();
   };
 
+  const handleSaveNodeEdit = async (nodeId: string, payload: UpdateNodeRequest) => {
+    const updated = await updateNode(nodeId, payload);
+    setMapData((prev) =>
+      prev
+        ? {
+            ...prev,
+            nodes: prev.nodes.map((n) => (n.id === updated.id ? updated : n)),
+          }
+        : prev,
+    );
+  };
+
+  const handleAddNodeSubmit = async (payload: { label: string; detail: string }) => {
+    if (!sessionId || !selectedNode || !addNodeMode) {
+      return;
+    }
+    const parentId = addNodeMode === 'child' ? selectedNode.id : selectedNode.parent_id;
+    if (!parentId) {
+      return;
+    }
+    const created = await createManualNode(sessionId, {
+      parent_id: parentId,
+      label: payload.label,
+      detail: payload.detail,
+    });
+    setAddNodeMode(null);
+    setSelectedNodeId(created.id);
+    await reloadMapOnly();
+  };
+
+  const handleNodeDeleted = (result: DeleteNodeResponse) => {
+    setDeleteNodeId(null);
+    if (selectedNodeId && result.deleted_node_ids.includes(selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+    void reloadMapOnly();
+  };
+
   const nodeById = useMemo(
     () => new Map((mapData?.nodes ?? []).map((node) => [node.id, node])),
     [mapData],
@@ -323,10 +377,21 @@ export function SessionDetailPage() {
             </Button>
           ) : null}
           {hasMap ? (
-            <Button type="button" size="sm" onClick={() => openQuizSetup(null)}>
-              <Sparkles className="size-4" aria-hidden="true" />
-              <span>Latih sekarang</span>
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={editMode ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setEditMode((v) => !v)}
+              >
+                <Pencil className="size-4" aria-hidden="true" />
+                <span>{editMode ? 'Selesai edit' : 'Edit peta'}</span>
+              </Button>
+              <Button type="button" size="sm" onClick={() => openQuizSetup(null)}>
+                <Sparkles className="size-4" aria-hidden="true" />
+                <span>Latih sekarang</span>
+              </Button>
+            </>
           ) : null}
           <Button
             type="button"
@@ -387,6 +452,25 @@ export function SessionDetailPage() {
                 newNodeIds={newNodeIds}
                 onClearNewBadges={handleClearNewBadges}
               />
+              {editMode ? (
+                <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
+                  <div className="pointer-events-auto">
+                    <EditToolbar
+                      selectedNode={selectedNode}
+                      totalNodesCount={mapData.nodes.length}
+                      onAddChild={() => setAddNodeMode('child')}
+                      onAddSibling={() => setAddNodeMode('sibling')}
+                      onRename={() => setFocusLabelTrigger((n) => n + 1)}
+                      onDelete={() => {
+                        if (selectedNode && selectedNode.parent_id !== null) {
+                          setDeleteNodeId(selectedNode.id);
+                        }
+                      }}
+                      onExitEdit={() => setEditMode(false)}
+                    />
+                  </div>
+                </div>
+              ) : null}
               {!draftDismissed ? (
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
                   <div className="pointer-events-auto w-full max-w-[776px]">
@@ -402,6 +486,52 @@ export function SessionDetailPage() {
 
         {selectedNode ? (
           <div className="hidden h-full shrink-0 md:block">
+            {editMode ? (
+              <NodePanelEdit
+                node={selectedNode}
+                parentLabel={
+                  selectedNode.parent_id
+                    ? (nodeById.get(selectedNode.parent_id)?.label ?? null)
+                    : null
+                }
+                focusLabelTrigger={focusLabelTrigger}
+                onSave={handleSaveNodeEdit}
+                onCancel={() => setEditMode(false)}
+                onClose={() => setSelectedNodeId(null)}
+              />
+            ) : (
+              <NodePanel
+                node={selectedNode}
+                ancestors={ancestors}
+                childrenNodes={childrenNodes}
+                relatedNodes={relatedNodes}
+                sourceDocument={sourceDocument}
+                onSelectNode={(id) => setSelectedNodeId(id)}
+                onClose={() => setSelectedNodeId(null)}
+                onPracticeNode={(id) => openQuizSetup(id)}
+              />
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      {/* Bottom sheet mobile untuk detail simpul */}
+      <MobileBottomSheet open={Boolean(selectedNode)} onClose={() => setSelectedNodeId(null)}>
+        {selectedNode ? (
+          editMode ? (
+            <NodePanelEdit
+              node={selectedNode}
+              parentLabel={
+                selectedNode.parent_id
+                  ? (nodeById.get(selectedNode.parent_id)?.label ?? null)
+                  : null
+              }
+              focusLabelTrigger={focusLabelTrigger}
+              onSave={handleSaveNodeEdit}
+              onCancel={() => setEditMode(false)}
+              onClose={() => setSelectedNodeId(null)}
+            />
+          ) : (
             <NodePanel
               node={selectedNode}
               ancestors={ancestors}
@@ -412,23 +542,7 @@ export function SessionDetailPage() {
               onClose={() => setSelectedNodeId(null)}
               onPracticeNode={(id) => openQuizSetup(id)}
             />
-          </div>
-        ) : null}
-      </div>
-
-      {/* Bottom sheet mobile untuk detail simpul */}
-      <MobileBottomSheet open={Boolean(selectedNode)} onClose={() => setSelectedNodeId(null)}>
-        {selectedNode ? (
-          <NodePanel
-            node={selectedNode}
-            ancestors={ancestors}
-            childrenNodes={childrenNodes}
-            relatedNodes={relatedNodes}
-            sourceDocument={sourceDocument}
-            onSelectNode={(id) => setSelectedNodeId(id)}
-            onClose={() => setSelectedNodeId(null)}
-            onPracticeNode={(id) => openQuizSetup(id)}
-          />
+          )
         ) : null}
       </MobileBottomSheet>
 
@@ -491,6 +605,22 @@ export function SessionDetailPage() {
         documentName={pendingDeleteDocId ? docById.get(pendingDeleteDocId)?.file_name : undefined}
         onClose={() => setPendingDeleteDocId(null)}
         onDeleted={handleDocumentDeleted}
+      />
+
+      <AddNodeDialog
+        open={Boolean(addNodeMode)}
+        mode={addNodeMode ?? 'child'}
+        targetLabel={selectedNode?.label}
+        onClose={() => setAddNodeMode(null)}
+        onSubmit={handleAddNodeSubmit}
+      />
+
+      <DeleteNodeDialog
+        open={Boolean(deleteNodeId)}
+        nodeId={deleteNodeId}
+        nodeLabel={deleteNodeId ? nodeById.get(deleteNodeId)?.label : undefined}
+        onClose={() => setDeleteNodeId(null)}
+        onDeleted={handleNodeDeleted}
       />
     </div>
   );

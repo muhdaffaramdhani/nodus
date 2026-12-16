@@ -6,3 +6,5 @@ export * from './quiz-repository.js';
 export * from './merge-repository.js';
 export * from './usage-repository.js';
 export * from './delete-document-repository.js';
+export * from './node-cleanup.js';
+export * from './node-editor-repository.js';

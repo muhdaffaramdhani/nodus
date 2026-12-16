@@ -40,20 +40,24 @@ export const documentSchema = z.object({
 });
 export type Document = z.infer<typeof documentSchema>;
 
-export const nodeSchema = z.object({
-  id: z.string().trim().min(1),
-  user_id: userIdSchema,
-  session_id: z.string().trim().min(1),
-  parent_id: z.string().trim().min(1).nullable(),
-  label: z.string().trim().min(1).max(60),
-  detail: z.string().trim().min(1).max(400),
-  level: z.number().int().min(0),
-  source_doc_id: z.string().trim().min(1),
-  source_page: z.number().int().min(1),
-  edited_by_user: z.boolean(),
-  pos_x: z.number(),
-  pos_y: z.number(),
-});
+export const nodeSchema = z
+  .object({
+    id: z.string().trim().min(1),
+    user_id: userIdSchema,
+    session_id: z.string().trim().min(1),
+    parent_id: z.string().trim().min(1).nullable(),
+    label: z.string().trim().min(1).max(60),
+    detail: z.string().trim().max(400),
+    level: z.number().int().min(0),
+    source_doc_id: z.string().trim().min(1).nullable(),
+    source_page: z.number().int().min(1).nullable(),
+    edited_by_user: z.boolean(),
+    pos_x: z.number(),
+    pos_y: z.number(),
+  })
+  .refine((n) => (n.source_doc_id === null) === (n.source_page === null), {
+    message: 'source_doc_id dan source_page harus sama-sama ada atau sama-sama kosong',
+  });
 export type Node = z.infer<typeof nodeSchema>;
 
 export const linkSchema = z.object({

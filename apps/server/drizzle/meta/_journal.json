@@ -43,6 +43,13 @@
       "when": 1797418358248,
       "tag": "0005_third_doctor_octopus",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797422127140,
+      "tag": "0006_lively_smasher",
+      "breakpoints": true
     }
   ]
 }

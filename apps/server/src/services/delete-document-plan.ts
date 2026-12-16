@@ -10,8 +10,8 @@ export interface DeletePlanNode {
   parent_id: string | null;
   label: string;
   level: number;
-  source_doc_id: string;
-  source_page: number;
+  source_doc_id: string | null;
+  source_page: number | null;
   edited_by_user: boolean;
 }
 
@@ -40,8 +40,8 @@ export interface DeletePlanPendingDraft {
 
 export interface NodeSourceReassignment {
   id: string;
-  source_doc_id: string;
-  source_page: number;
+  source_doc_id: string | null;
+  source_page: number | null;
 }
 
 export interface NodeHierarchyUpdate {

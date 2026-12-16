@@ -2,6 +2,7 @@ import type { AttemptAnswer, MergeOperation } from '@nodus/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -79,8 +80,8 @@ export const nodes = pgTable(
     label: text('label').notNull(),
     detail: text('detail').notNull(),
     level: integer('level').notNull().default(0),
-    source_doc_id: text('source_doc_id').notNull(),
-    source_page: integer('source_page').notNull(),
+    source_doc_id: text('source_doc_id'),
+    source_page: integer('source_page'),
     edited_by_user: boolean('edited_by_user').notNull().default(false),
     pos_x: doublePrecision('pos_x').notNull().default(0),
     pos_y: doublePrecision('pos_y').notNull().default(0),
@@ -88,6 +89,11 @@ export const nodes = pgTable(
   (table) => [
     index('nodes_user_id_idx').on(table.user_id),
     index('nodes_session_id_idx').on(table.session_id),
+    check(
+      'nodes_source_pair_chk',
+      sql`(${table.source_doc_id} IS NULL) = (${table.source_page} IS NULL)`,
+    ),
+    check('nodes_source_page_chk', sql`${table.source_page} IS NULL OR ${table.source_page} >= 1`),
   ],
 );
 
