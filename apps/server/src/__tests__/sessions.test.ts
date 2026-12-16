@@ -6,7 +6,7 @@ import { LocalQuotaPolicy, LocalStorageProvider, type AuthProvider } from '../ad
 import { createApp } from '../app.js';
 import { parseEnv } from '../config/env.js';
 import { createDatabase, type DatabaseContext } from '../db/index.js';
-import { createDocument } from '../repositories/index.js';
+import { createDocument, createLink, createNode } from '../repositories/index.js';
 
 describe('sessions CRUD API', () => {
   const localEnv = parseEnv({ APP_MODE: 'local' });
@@ -88,6 +88,51 @@ describe('sessions CRUD API', () => {
       headers: { 'x-test-user': 'user-2' },
     });
     expect(otherDelete.status).toBe(404);
+
+    // 3b. Map endpoint returns nodes & links for owner, 404 for other user
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-root',
+      session_id: created.session.id,
+      parent_id: null,
+      label: 'Struktur Data',
+      detail: 'Konsep dasar',
+      level: 0,
+      source_doc_id: 'doc-1',
+      source_page: 1,
+    });
+    await createNode('user-1', dbCtx.db, {
+      id: 'node-child',
+      session_id: created.session.id,
+      parent_id: 'node-root',
+      label: 'Array',
+      detail: 'Kumpulan elemen',
+      level: 1,
+      source_doc_id: 'doc-1',
+      source_page: 2,
+    });
+    await createLink('user-1', dbCtx.db, {
+      id: 'link-1',
+      session_id: created.session.id,
+      from_node: 'node-root',
+      to_node: 'node-child',
+      label: 'terkait',
+    });
+
+    const mapRes = await app.request(`/api/sessions/${created.session.id}/map`, {
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(mapRes.status).toBe(200);
+    const mapData = (await mapRes.json()) as {
+      nodes: Array<{ id: string; label: string }>;
+      links: Array<{ id: string; label: string }>;
+    };
+    expect(mapData.nodes).toHaveLength(2);
+    expect(mapData.links).toHaveLength(1);
+
+    const otherMapRes = await app.request(`/api/sessions/${created.session.id}/map`, {
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(otherMapRes.status).toBe(404);
 
     // 4. Owner renames session
     const renameRes = await app.request(`/api/sessions/${created.session.id}`, {
