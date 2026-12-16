@@ -160,6 +160,25 @@ export const retryWrongResponseSchema = z.object({
 });
 export type RetryWrongResponse = z.infer<typeof retryWrongResponseSchema>;
 
+export const SESSION_ATTEMPTS_LIMIT = 20;
+
+export const sessionAttemptSummarySchema = z.object({
+  attempt_id: z.string().trim().min(1),
+  quiz_id: z.string().trim().min(1).nullable(),
+  score: z.number().min(0).max(100),
+  answered_count: z.number().int().min(0),
+  correct_count: z.number().int().min(0),
+  total_count: z.number().int().min(0),
+  created_at: z.string(),
+});
+export type SessionAttemptSummary = z.infer<typeof sessionAttemptSummarySchema>;
+
+export const sessionAttemptsResponseSchema = z.object({
+  attempts: z.array(sessionAttemptSummarySchema),
+  total_attempts: z.number().int().min(0),
+});
+export type SessionAttemptsResponse = z.infer<typeof sessionAttemptsResponseSchema>;
+
 export function normalizeQuestionText(text: string): string {
   return text
     .normalize('NFD')

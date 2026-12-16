@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   generateQuizRequestSchema,
+  SESSION_ATTEMPTS_LIMIT,
+  sessionAttemptsResponseSchema,
   type AttemptResultDetailItem,
   type PublicQuizQuestion,
   type QuestionDifficulty,
@@ -17,7 +19,9 @@ import {
   getAttemptById,
   getQuestionById,
   getQuizById,
+  isSessionOwnedByUser,
   listQuestionsBySession,
+  listSessionAttemptsWithQuiz,
   submitQuizAttemptIdempotent,
   updateQuizAnswers,
 } from '../repositories/index.js';
@@ -231,6 +235,42 @@ export function createQuizRouter({ db, llm, quota }: QuizRouterDeps) {
       },
       saved.created ? 201 : 200,
     );
+  });
+
+  router.get('/sessions/:sessionId/attempts', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+    const owned = await isSessionOwnedByUser(userId, db.db, sessionId);
+    if (!owned) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    const { rows, totalAttempts } = await listSessionAttemptsWithQuiz(
+      userId,
+      db.db,
+      sessionId,
+      SESSION_ATTEMPTS_LIMIT,
+    );
+
+    const items = rows.map(({ attempt, questionIds }) => {
+      const resolvedIds = questionIds ?? attempt.answers.map((a) => a.question_id);
+      const summary = scoreQuizAttempt(resolvedIds, attempt.answers);
+      return {
+        attempt_id: attempt.id,
+        quiz_id: attempt.quiz_id ?? null,
+        score: attempt.score,
+        answered_count: summary.answered_count,
+        correct_count: summary.correct_count,
+        total_count: summary.total_count,
+        created_at: attempt.created_at.toISOString(),
+      };
+    });
+
+    const payload = sessionAttemptsResponseSchema.parse({
+      attempts: items,
+      total_attempts: totalAttempts,
+    });
+    return c.json(payload);
   });
 
   router.get('/attempts/:attemptId', async (c) => {

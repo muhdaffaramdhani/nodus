@@ -12,6 +12,7 @@ import {
   Download,
   FileText,
   GitMerge,
+  History,
   Pencil,
   Plus,
   Sparkles,
@@ -36,6 +37,7 @@ import { getAncestorChain, getChildNodes, getRelatedNodes } from '@/components/m
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { MergePreviewDialog } from '@/components/merge/MergePreviewDialog';
+import { QuizHistoryDialog } from '@/components/quiz/QuizHistoryDialog';
 import { QuizSetupDialog } from '@/components/quiz/QuizSetupDialog';
 import { DraftBanner } from '@/components/workspace/DraftBanner';
 import { MobileBottomSheet } from '@/components/workspace/MobileBottomSheet';
@@ -89,6 +91,7 @@ export function SessionDetailPage() {
   const [docsSheetOpen, setDocsSheetOpen] = useState(false);
   const [draftDismissed, setDraftDismissed] = useState(false);
   const [quizSetupOpen, setQuizSetupOpen] = useState(false);
+  const [quizHistoryOpen, setQuizHistoryOpen] = useState(false);
   const [quizTargetNodeId, setQuizTargetNodeId] = useState<string | null>(null);
   const [highlightedWrongNodeIds, setHighlightedWrongNodeIds] = useState<string[]>([]);
   const [retryingWrong, setRetryingWrong] = useState(false);
@@ -745,6 +748,15 @@ export function SessionDetailPage() {
             type="button"
             variant="secondary"
             size="sm"
+            onClick={() => setQuizHistoryOpen(true)}
+          >
+            <History className="size-4" aria-hidden="true" />
+            <span>Riwayat kuis</span>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
             className="shrink-0 md:hidden"
             onClick={() => setDocsSheetOpen(true)}
           >
@@ -969,6 +981,14 @@ export function SessionDetailPage() {
       <Dialog open={uploadOpen} onClose={() => setUploadOpen(false)} title="Unggah Dokumen Materi">
         <UploadZone maxBytes={maxUploadBytes} onUpload={handleUpload} />
       </Dialog>
+
+      {sessionId ? (
+        <QuizHistoryDialog
+          open={quizHistoryOpen}
+          onClose={() => setQuizHistoryOpen(false)}
+          sessionId={sessionId}
+        />
+      ) : null}
 
       {sessionId && mapData ? (
         <QuizSetupDialog

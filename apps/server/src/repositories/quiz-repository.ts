@@ -1,5 +1,5 @@
 import type { AttemptAnswer } from '@nodus/shared';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { attempts, questions, quizzes, sessions } from '../db/schema.js';
 import { isSessionOwnedByUser } from './ownership.js';
@@ -169,6 +169,51 @@ export async function listAttemptsBySession(
     )
     .orderBy(desc(attempts.created_at));
   return rows.map((r) => r.attempt);
+}
+
+export interface SessionAttemptWithQuiz {
+  attempt: AttemptRow;
+  questionIds: string[] | null;
+}
+
+export async function listSessionAttemptsWithQuiz(
+  userId: string,
+  db: AppDatabase,
+  sessionId: string,
+  limit: number,
+): Promise<{ rows: SessionAttemptWithQuiz[]; totalAttempts: number }> {
+  const whereClause = and(
+    eq(attempts.session_id, sessionId),
+    eq(sessions.user_id, userId),
+    eq(attempts.user_id, userId),
+  );
+
+  const [countResult, rows] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(attempts)
+      .innerJoin(sessions, eq(attempts.session_id, sessions.id))
+      .where(whereClause),
+    db
+      .select({
+        attempt: attempts,
+        questionIds: quizzes.question_ids,
+      })
+      .from(attempts)
+      .innerJoin(sessions, eq(attempts.session_id, sessions.id))
+      .leftJoin(quizzes, and(eq(attempts.quiz_id, quizzes.id), eq(quizzes.user_id, userId)))
+      .where(whereClause)
+      .orderBy(desc(attempts.created_at), desc(attempts.id))
+      .limit(limit),
+  ]);
+
+  return {
+    rows: rows.map((r) => ({
+      attempt: r.attempt,
+      questionIds: r.questionIds ?? null,
+    })),
+    totalAttempts: Number(countResult[0]?.total ?? 0),
+  };
 }
 
 export async function getAttemptById(
