@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD_PAGES } from '@nodus/shared';
 import 'dotenv/config';
 import { z } from 'zod';
 
@@ -15,6 +16,8 @@ const envSchema = z
     LOCAL_DATA_DIR: z.string().trim().min(1).default('./data'),
     DATABASE_URL: optionalTrimmedString,
     CORS_ORIGIN: z.string().trim().default('http://localhost:5173'),
+    MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(DEFAULT_MAX_UPLOAD_BYTES),
+    MAX_UPLOAD_PAGES: z.coerce.number().int().min(1).default(DEFAULT_MAX_UPLOAD_PAGES),
     LLM_MODE: z.enum(['mock', 'live']).default('mock'),
     LLM_BASE_URL: z.string().trim().min(1).default('https://api.openai.com/v1'),
     LLM_API_KEY: optionalTrimmedString,

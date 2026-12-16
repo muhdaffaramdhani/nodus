@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { SessionDetailPage } from '@/pages/SessionDetailPage';
 import { SessionsPage } from '@/pages/SessionsPage';
 
 function PlaceholderPage({ title, subtitle }: { title: string; subtitle: string }) {
@@ -25,12 +26,7 @@ export function App() {
           element={<PlaceholderPage title="Masuk ke Nodus" subtitle="Halaman login." />}
         />
         <Route path="/sessions" element={<SessionsPage />} />
-        <Route
-          path="/sessions/:sessionId"
-          element={
-            <PlaceholderPage title="Workspace" subtitle="Kanvas mind map dan panel simpul." />
-          }
-        />
+        <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
         <Route
           path="/sessions/:sessionId/quiz"
           element={<PlaceholderPage title="Mode Kuis" subtitle="Kuis terhubung ke simpul peta." />}
