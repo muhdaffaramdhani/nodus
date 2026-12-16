@@ -1,7 +1,8 @@
-import { FolderOpen, Plus, Search } from 'lucide-react';
+import { FolderOpen, Plus, Search, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { ImportMapDialog } from '@/components/sessions/ImportMapDialog';
 import { SessionCard } from '@/components/sessions/SessionCard';
 import {
   DeleteSessionDialog,
@@ -26,6 +27,7 @@ export function SessionsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [newOpen, setNewOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<SessionItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SessionItem | null>(null);
 
@@ -102,10 +104,16 @@ export function SessionsPage() {
             />
           </div>
 
-          <Button onClick={() => setNewOpen(true)} className="shrink-0">
-            <Plus className="size-4" aria-hidden="true" />
-            Sesi Baru
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={() => setImportOpen(true)} className="shrink-0">
+              <Upload className="size-4" aria-hidden="true" />
+              Impor JSON
+            </Button>
+            <Button onClick={() => setNewOpen(true)} className="shrink-0">
+              <Plus className="size-4" aria-hidden="true" />
+              Sesi Baru
+            </Button>
+          </div>
         </div>
 
         {loading ? (
@@ -161,6 +169,15 @@ export function SessionsPage() {
       </main>
 
       <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} onCreate={handleCreate} />
+      <ImportMapDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(res) => {
+          setImportOpen(false);
+          setSessions((prev) => [res.session, ...prev]);
+          navigate(`/sessions/${res.session.id}`);
+        }}
+      />
       <RenameSessionDialog
         session={renameTarget}
         onClose={() => setRenameTarget(null)}

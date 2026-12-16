@@ -6,7 +6,16 @@ import type {
   MergeDraft,
   UpdateNodeRequest,
 } from '@nodus/shared';
-import { ArrowLeft, FileText, GitMerge, Pencil, Plus, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  FileText,
+  GitMerge,
+  Pencil,
+  Plus,
+  Sparkles,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DeleteDocumentDialog } from '@/components/documents/DeleteDocumentDialog';
@@ -17,6 +26,7 @@ import { AddLinkDialog } from '@/components/map/AddLinkDialog';
 import { AddNodeDialog } from '@/components/map/AddNodeDialog';
 import { DeleteNodeDialog } from '@/components/map/DeleteNodeDialog';
 import { EditToolbar } from '@/components/map/EditToolbar';
+import { ExportDialog } from '@/components/map/ExportDialog';
 import { MapCanvas } from '@/components/map/MapCanvas';
 import { NodePanel } from '@/components/map/NodePanel';
 import { NodePanelEdit } from '@/components/map/NodePanelEdit';
@@ -106,6 +116,8 @@ export function SessionDetailPage() {
   const [deleteNodeId, setDeleteNodeId] = useState<string | null>(null);
   const [linkDraft, setLinkDraft] = useState<{ fromId: string; toId: string | null } | null>(null);
   const [resetLayoutOpen, setResetLayoutOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportToast, setExportToast] = useState<string | null>(null);
 
   const historyPast = useMapHistoryStore((s) => s.past);
   const historyFuture = useMapHistoryStore((s) => s.future);
@@ -718,6 +730,15 @@ export function SessionDetailPage() {
                 <Sparkles className="size-4" aria-hidden="true" />
                 <span>Latih sekarang</span>
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setExportOpen(true)}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                <span>Ekspor</span>
+              </Button>
             </>
           ) : null}
           <Button
@@ -1013,6 +1034,31 @@ export function SessionDetailPage() {
         onClose={() => setResetLayoutOpen(false)}
         onConfirm={handleResetLayoutConfirm}
       />
+
+      {mapData ? (
+        <ExportDialog
+          open={exportOpen}
+          sessionTitle={session?.title ?? 'Peta Konsep Nodus'}
+          mapData={mapData}
+          onClose={() => setExportOpen(false)}
+          onExported={(fmt) => {
+            setExportOpen(false);
+            setExportToast(`Ekspor ${fmt} selesai`);
+            window.setTimeout(() => setExportToast(null), 4000);
+          }}
+        />
+      ) : null}
+
+      {exportToast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="border-border bg-surface text-foreground fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium shadow-md"
+        >
+          <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
+          <span>{exportToast}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
