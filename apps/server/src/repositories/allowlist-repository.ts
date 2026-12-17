@@ -4,6 +4,7 @@ import type {
   UpdateAllowlistEntryInput,
 } from '@nodus/shared';
 import { and, asc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import type { AppDatabase } from '../db/index.js';
 import { allowlist } from '../db/schema.js';
 
@@ -61,9 +62,42 @@ export async function getAllowlistByEmail(
   return rows[0] ?? null;
 }
 
+const strictEmailSchema = z.string().email();
+
 /**
- * Menyemai email admin awal dari ADMIN_EMAILS secara idempoten.
- * Memastikan admin tetap aktif dengan role='admin'.
+ * Mem-parse dan memvalidasi ADMIN_EMAILS secara ketat untuk skrip seed manual.
+ * Menolak nilai kosong atau format email tidak valid.
+ */
+export function parseAndValidateAdminEmails(rawCsv: string | undefined): string[] {
+  const trimmed = rawCsv?.trim() ?? '';
+  if (!trimmed) {
+    throw new Error('ADMIN_EMAILS wajib diisi (daftar email admin dipisah koma).');
+  }
+
+  const seen = new Set<string>();
+  const emails: string[] = [];
+
+  for (const rawPart of trimmed.split(',')) {
+    const normalized = normalizeEmail(rawPart);
+    if (!normalized) {
+      throw new Error('ADMIN_EMAILS mengandung entri kosong (koma berlebih).');
+    }
+    const parsed = strictEmailSchema.safeParse(normalized);
+    if (!parsed.success) {
+      throw new Error(`Format email tidak valid pada ADMIN_EMAILS: "${rawPart.trim()}"`);
+    }
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      emails.push(normalized);
+    }
+  }
+
+  return emails;
+}
+
+/**
+ * Menyemai email admin awal dari ADMIN_EMAILS secara idempoten (ON CONFLICT DO NOTHING).
+ * Tidak pernah mengaktifkan kembali atau menaikkan role akun yang sudah ada.
  */
 export async function seedAdminAllowlist(
   db: AppDatabase,
@@ -74,24 +108,52 @@ export async function seedAdminAllowlist(
     return 0;
   }
 
+  let added = 0;
   for (const email of emails) {
-    await db
+    const inserted = await db
       .insert(allowlist)
       .values({
         email,
         role: 'admin',
         active: true,
       })
-      .onConflictDoUpdate({
-        target: allowlist.email,
-        set: {
-          role: 'admin',
-          active: true,
-        },
-      });
+      .onConflictDoNothing({ target: allowlist.email })
+      .returning();
+    if (inserted.length > 0) {
+      added += 1;
+    }
   }
 
-  return emails.length;
+  return added;
+}
+
+export async function seedAdminAllowlistManual(
+  db: AppDatabase,
+  adminEmailsCsv: string | undefined,
+): Promise<{ total: number; added: number; skipped: number }> {
+  const emails = parseAndValidateAdminEmails(adminEmailsCsv);
+  let added = 0;
+
+  for (const email of emails) {
+    const inserted = await db
+      .insert(allowlist)
+      .values({
+        email,
+        role: 'admin',
+        active: true,
+      })
+      .onConflictDoNothing({ target: allowlist.email })
+      .returning();
+    if (inserted.length > 0) {
+      added += 1;
+    }
+  }
+
+  return {
+    total: emails.length,
+    added,
+    skipped: emails.length - added,
+  };
 }
 
 export async function listAllowlistEntries(db: AppDatabase): Promise<AllowlistEntry[]> {

@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:seed-admin": "tsx src/db/seed-admin.ts",
     "eval:models": "tsx src/scripts/eval-models.ts",
     "verify:live": "tsx src/scripts/verify-live-docs.ts"
   },

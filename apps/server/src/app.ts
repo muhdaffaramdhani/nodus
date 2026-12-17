@@ -2,7 +2,7 @@ import { authConfigResponseSchema, authMeResponseSchema } from '@nodus/shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createAdapters, type ModeAdapters } from './adapters/index.js';
-import type { AppEnv } from './config/env.js';
+import { parseCorsOrigins, type AppEnv } from './config/env.js';
 import type { DatabaseContext } from './db/index.js';
 import { createLlmService, type LlmService } from './llm/index.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
@@ -29,7 +29,32 @@ export function createApp({
 }: AppDependencies) {
   const app = new Hono<{ Variables: AppVariables }>();
 
-  app.use('/api/*', cors({ origin: env.CORS_ORIGIN }));
+  const allowedOrigins = parseCorsOrigins(env.APP_MODE, env.CORS_ORIGIN);
+
+  app.use('/api/*', async (c, next) => {
+    const requestOrigin = c.req.header('origin');
+    const matchedOrigin = requestOrigin
+      ? allowedOrigins.find((allowed) => allowed === requestOrigin)
+      : undefined;
+
+    if (matchedOrigin) {
+      return cors({
+        origin: matchedOrigin,
+        credentials: true,
+        allowMethods: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'PATCH'],
+        allowHeaders: ['Content-Type', 'Authorization'],
+      })(c, next);
+    }
+
+    if (requestOrigin) {
+      c.header('Vary', 'Origin');
+      if (c.req.method === 'OPTIONS') {
+        return c.json({ error: 'Origin tidak diizinkan' }, 403);
+      }
+    }
+
+    await next();
+  });
 
   app.get('/health', async (c) => {
     try {
