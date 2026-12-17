@@ -1,3 +1,5 @@
+import type { AdminUsageSummary } from '@nodus/shared';
+import { asc, count, gte, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { usageLog } from '../db/schema.js';
 
@@ -20,4 +22,53 @@ export async function logUsage(
     tokens_in: input.tokens_in,
     tokens_out: input.tokens_out,
   });
+}
+
+export async function getUsageSummary(db: AppDatabase): Promise<AdminUsageSummary> {
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+
+  const [actionRows, todayRows] = await Promise.all([
+    db
+      .select({
+        action: usageLog.action,
+        count: count(),
+        tokens_in: sql<number>`coalesce(sum(${usageLog.tokens_in}), 0)::int`,
+        tokens_out: sql<number>`coalesce(sum(${usageLog.tokens_out}), 0)::int`,
+      })
+      .from(usageLog)
+      .groupBy(usageLog.action)
+      .orderBy(asc(usageLog.action)),
+    db
+      .select({ today_requests: count() })
+      .from(usageLog)
+      .where(gte(usageLog.created_at, startOfTodayUtc)),
+  ]);
+
+  let totalRequests = 0;
+  let totalTokensIn = 0;
+  let totalTokensOut = 0;
+
+  const byAction = actionRows.map((row) => {
+    const reqCount = Number(row.count);
+    const tokensIn = Number(row.tokens_in);
+    const tokensOut = Number(row.tokens_out);
+    totalRequests += reqCount;
+    totalTokensIn += tokensIn;
+    totalTokensOut += tokensOut;
+    return {
+      action: row.action,
+      count: reqCount,
+      tokens_in: tokensIn,
+      tokens_out: tokensOut,
+    };
+  });
+
+  return {
+    total_requests: totalRequests,
+    today_requests: Number(todayRows[0]?.today_requests ?? 0),
+    total_tokens_in: totalTokensIn,
+    total_tokens_out: totalTokensOut,
+    by_action: byAction,
+  };
 }

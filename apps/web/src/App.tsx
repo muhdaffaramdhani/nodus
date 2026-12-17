@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { Suspense, lazy, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { AdminPage } from '@/pages/AdminPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { QuizPage } from '@/pages/QuizPage';
 import { QuizResultPage } from '@/pages/QuizResultPage';
@@ -106,7 +107,7 @@ export function App() {
             path="/admin"
             element={
               <RequireAuth>
-                <PlaceholderPage title="Admin Allowlist" subtitle="Pengelolaan akses." />
+                <AdminPage />
               </RequireAuth>
             }
           />

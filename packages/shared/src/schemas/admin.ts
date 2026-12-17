@@ -1,0 +1,82 @@
+import { z } from 'zod';
+
+export const MAX_DAILY_QUOTA = 10_000;
+
+export const allowlistRoleSchema = z.enum(['user', 'admin']);
+export type AllowlistRole = z.infer<typeof allowlistRoleSchema>;
+
+export const allowlistEntrySchema = z.object({
+  email: z.string().email(),
+  role: allowlistRoleSchema,
+  daily_upload_quota: z.number().int().min(0).max(MAX_DAILY_QUOTA),
+  daily_quiz_quota: z.number().int().min(0).max(MAX_DAILY_QUOTA),
+  active: z.boolean(),
+});
+export type AllowlistEntry = z.infer<typeof allowlistEntrySchema>;
+
+export const allowlistListResponseSchema = z.object({
+  entries: z.array(allowlistEntrySchema),
+});
+export type AllowlistListResponse = z.infer<typeof allowlistListResponseSchema>;
+
+export const createAllowlistEntrySchema = z.object({
+  email: z.string().trim().toLowerCase().email('Format email tidak valid'),
+  role: allowlistRoleSchema.default('user'),
+  daily_upload_quota: z
+    .number()
+    .int('Kuota unggah harus bilangan bulat')
+    .min(0, 'Kuota unggah minimal 0')
+    .max(MAX_DAILY_QUOTA, `Kuota unggah maksimal ${MAX_DAILY_QUOTA}`)
+    .default(10),
+  daily_quiz_quota: z
+    .number()
+    .int('Kuota kuis harus bilangan bulat')
+    .min(0, 'Kuota kuis minimal 0')
+    .max(MAX_DAILY_QUOTA, `Kuota kuis maksimal ${MAX_DAILY_QUOTA}`)
+    .default(20),
+});
+export type CreateAllowlistEntryInput = z.infer<typeof createAllowlistEntrySchema>;
+
+export const updateAllowlistEntrySchema = z
+  .object({
+    role: allowlistRoleSchema.optional(),
+    daily_upload_quota: z
+      .number()
+      .int('Kuota unggah harus bilangan bulat')
+      .min(0, 'Kuota unggah minimal 0')
+      .max(MAX_DAILY_QUOTA, `Kuota unggah maksimal ${MAX_DAILY_QUOTA}`)
+      .optional(),
+    daily_quiz_quota: z
+      .number()
+      .int('Kuota kuis harus bilangan bulat')
+      .min(0, 'Kuota kuis minimal 0')
+      .max(MAX_DAILY_QUOTA, `Kuota kuis maksimal ${MAX_DAILY_QUOTA}`)
+      .optional(),
+    active: z.boolean().optional(),
+  })
+  .refine(
+    (val) =>
+      val.role !== undefined ||
+      val.daily_upload_quota !== undefined ||
+      val.daily_quiz_quota !== undefined ||
+      val.active !== undefined,
+    { message: 'Minimal satu field harus diubah' },
+  );
+export type UpdateAllowlistEntryInput = z.infer<typeof updateAllowlistEntrySchema>;
+
+export const usageActionSummarySchema = z.object({
+  action: z.string(),
+  count: z.number().int().min(0),
+  tokens_in: z.number().int().min(0),
+  tokens_out: z.number().int().min(0),
+});
+export type UsageActionSummary = z.infer<typeof usageActionSummarySchema>;
+
+export const adminUsageSummarySchema = z.object({
+  total_requests: z.number().int().min(0),
+  today_requests: z.number().int().min(0),
+  total_tokens_in: z.number().int().min(0),
+  total_tokens_out: z.number().int().min(0),
+  by_action: z.array(usageActionSummarySchema),
+});
+export type AdminUsageSummary = z.infer<typeof adminUsageSummarySchema>;
