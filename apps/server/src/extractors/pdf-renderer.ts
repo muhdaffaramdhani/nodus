@@ -5,6 +5,8 @@ import { ExtractionError } from './types.js';
 
 export interface PdfRenderOptions {
   maxPages: number;
+  startPage?: number;
+  endPage?: number;
   scale?: number;
   maxPixelsPerPage?: number;
   maxDimension?: number;
@@ -64,7 +66,9 @@ export class PdfjsPageRenderer implements PdfPageRenderer {
       }
 
       const pages: MultimodalPageImage[] = [];
-      for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
+      const firstPage = Math.max(1, options.startPage ?? 1);
+      const lastPage = Math.min(pageCount, options.endPage ?? pageCount);
+      for (let pageNum = firstPage; pageNum <= lastPage; pageNum++) {
         const page = await pdf.getPage(pageNum);
         const baseViewport = page.getViewport({ scale: 1 });
         const safeScale = computeSafeRenderScale(

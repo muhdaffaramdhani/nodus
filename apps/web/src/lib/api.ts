@@ -52,7 +52,18 @@ export interface DocumentItem {
   status: DocumentStatus;
   error_message: string | null;
   storage_path: string;
+  completed_chunks?: number;
+  total_chunks?: number;
   created_at: string;
+}
+
+export interface ProcessDocumentStepResponse {
+  done: boolean;
+  mode: 'extract' | 'merge';
+  document: DocumentItem;
+  completed_chunks: number;
+  total_chunks: number;
+  message?: string;
 }
 
 export interface UploadLimits {
@@ -195,6 +206,22 @@ export async function getDocumentDeletePreview(
   documentId: string,
 ): Promise<DeleteDocumentPreviewResponse> {
   return requestJson<DeleteDocumentPreviewResponse>(`/api/documents/${documentId}/delete-preview`);
+}
+
+export async function processDocumentStep(
+  sessionId: string,
+  documentId: string,
+  expectedChunk: number,
+  signal?: AbortSignal,
+): Promise<ProcessDocumentStepResponse> {
+  return requestJson<ProcessDocumentStepResponse>(
+    `/api/sessions/${sessionId}/documents/${documentId}/process`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ expected_chunk: expectedChunk }),
+      signal,
+    },
+  );
 }
 
 export async function deleteDocument(documentId: string): Promise<DeleteDocumentResponse> {

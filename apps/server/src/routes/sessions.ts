@@ -153,6 +153,9 @@ export function createSessionsRouter({ db, storage }: SessionsRouterDeps) {
         .map((p) => ({ id: p.id, path: p.storage_path })),
     ];
 
+    // Bersihkan juga artefak cache potongan teks jika ada (best-effort)
+    await Promise.allSettled(docs.map((doc) => storage.delete(`${doc.storage_path}.chunks.json`)));
+
     const results = await Promise.allSettled(
       storageTargets.map((target) => storage.delete(target.path)),
     );
