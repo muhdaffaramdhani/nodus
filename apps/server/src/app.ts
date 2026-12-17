@@ -1,3 +1,4 @@
+import { authConfigResponseSchema, authMeResponseSchema } from '@nodus/shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createAdapters, type ModeAdapters } from './adapters/index.js';
@@ -21,7 +22,7 @@ export interface AppDependencies {
 export function createApp({
   env,
   db,
-  adapters = createAdapters(env),
+  adapters = createAdapters(env, db.db),
   llm = createLlmService(env),
 }: AppDependencies) {
   const app = new Hono<{ Variables: AppVariables }>();
@@ -48,11 +49,33 @@ export function createApp({
     }
   });
 
+  app.get('/api/auth/config', (c) => {
+    if (env.APP_MODE === 'local') {
+      return c.json(authConfigResponseSchema.parse({ mode: 'local' }));
+    }
+    if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+      return c.json({ error: 'Konfigurasi autentikasi server belum lengkap' }, 500);
+    }
+    return c.json(
+      authConfigResponseSchema.parse({
+        mode: 'hosted',
+        supabaseUrl: env.SUPABASE_URL,
+        supabaseAnonKey: env.SUPABASE_ANON_KEY,
+      }),
+    );
+  });
+
   app.use('/api/*', authMiddleware(adapters.auth));
 
   app.get('/api/me', (c) => {
     const auth = c.get('auth');
-    return c.json({ user_id: auth.userId, role: auth.role });
+    return c.json(
+      authMeResponseSchema.parse({
+        user_id: auth.userId,
+        email: auth.email ?? null,
+        role: auth.role,
+      }),
+    );
   });
 
   app.route('/api/sessions', createSessionsRouter({ db, storage: adapters.storage }));

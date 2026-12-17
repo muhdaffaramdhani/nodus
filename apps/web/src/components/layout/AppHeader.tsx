@@ -1,7 +1,8 @@
-import { Moon, Sun } from 'lucide-react';
+import { LogOut, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/lib/auth';
 
 function getInitialDarkMode(): boolean {
   if (typeof window === 'undefined') {
@@ -19,6 +20,7 @@ function getInitialDarkMode(): boolean {
 
 export function AppHeader() {
   const [dark, setDark] = useState<boolean>(getInitialDarkMode);
+  const { mode, user, signOut } = useAuth();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -61,15 +63,41 @@ export function AppHeader() {
           {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>
 
-        <div
-          className="flex h-10 items-center gap-2 rounded-full border border-border bg-subtle py-1 pr-3 pl-1"
-          title="Mode Lokal"
-        >
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
-            L
-          </span>
-          <span className="hidden text-xs font-medium text-foreground sm:inline">Lokal</span>
-        </div>
+        {mode === 'hosted' && user ? (
+          <div className="flex items-center gap-2">
+            <div
+              className="flex h-10 items-center gap-2 rounded-full border border-border bg-subtle py-1 pr-3 pl-1"
+              title={user.email ?? 'Pengguna'}
+            >
+              <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
+                {(user.email?.[0] ?? 'U').toUpperCase()}
+              </span>
+              <span className="hidden max-w-[160px] truncate text-xs font-medium text-foreground sm:inline">
+                {user.email ?? 'Akun'}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-10"
+              onClick={() => void signOut()}
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Keluar</span>
+            </Button>
+          </div>
+        ) : (
+          <div
+            className="flex h-10 items-center gap-2 rounded-full border border-border bg-subtle py-1 pr-3 pl-1"
+            title="Mode Lokal"
+          >
+            <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
+              L
+            </span>
+            <span className="hidden text-xs font-medium text-foreground sm:inline">Lokal</span>
+          </div>
+        )}
       </div>
     </header>
   );

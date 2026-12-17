@@ -3,11 +3,15 @@ import { createAdapters } from './adapters/index.js';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
 import { createDatabase } from './db/index.js';
+import { seedAdminAllowlist } from './repositories/index.js';
 
 async function main() {
   const env = parseEnv();
   const db = await createDatabase(env);
-  const adapters = createAdapters(env);
+  if (env.APP_MODE === 'hosted') {
+    await seedAdminAllowlist(db.db, env.ADMIN_EMAILS);
+  }
+  const adapters = createAdapters(env, db.db);
   const app = createApp({ env, db, adapters });
 
   const hostname = env.APP_MODE === 'local' ? '127.0.0.1' : env.HOST;
