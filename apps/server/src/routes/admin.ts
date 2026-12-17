@@ -6,6 +6,7 @@ import {
   updateAllowlistEntrySchema,
 } from '@nodus/shared';
 import { Hono } from 'hono';
+import type { AppEnv } from '../config/env.js';
 import type { DatabaseContext } from '../db/index.js';
 import { requireAdmin, type AppVariables } from '../middleware/auth.js';
 import {
@@ -18,9 +19,10 @@ import {
 
 export interface AdminRouterDeps {
   db: DatabaseContext;
+  env: AppEnv;
 }
 
-export function createAdminRouter({ db }: AdminRouterDeps) {
+export function createAdminRouter({ db, env }: AdminRouterDeps) {
   const router = new Hono<{ Variables: AppVariables }>();
 
   router.use('*', requireAdmin());
@@ -81,7 +83,7 @@ export function createAdminRouter({ db }: AdminRouterDeps) {
   });
 
   router.get('/usage', async (c) => {
-    const summary = await getUsageSummary(db.db);
+    const summary = await getUsageSummary(db.db, env.QUOTA_TIMEZONE);
     return c.json(adminUsageSummarySchema.parse(summary));
   });
 

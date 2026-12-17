@@ -55,17 +55,12 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
   });
 
   router.post('/sessions/:sessionId/documents', async (c) => {
-    const { userId } = c.get('auth');
+    const { userId, email } = c.get('auth');
     const sessionId = c.req.param('sessionId');
 
     const session = await getSessionById(userId, db.db, sessionId);
     if (!session) {
       return c.json({ error: 'Sesi tidak ditemukan' }, 404);
-    }
-
-    const quotaCheck = await quota.checkAndConsume(userId, 'upload');
-    if (!quotaCheck.allowed) {
-      return c.json({ error: quotaCheck.reason ?? 'Kuota unggahan harian telah habis.' }, 429);
     }
 
     const body = await c.req.parseBody().catch(() => null);
@@ -76,6 +71,11 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
 
     if (file.size <= 0) {
       return c.json({ error: 'File kosong tidak dapat diunggah.' }, 400);
+    }
+
+    const quotaCheck = await quota.checkAndConsume(userId, 'upload', email);
+    if (!quotaCheck.allowed) {
+      return c.json({ error: quotaCheck.reason ?? 'Kuota unggahan harian telah habis.' }, 429);
     }
 
     if (file.size > env.MAX_UPLOAD_BYTES) {
@@ -178,7 +178,7 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
   });
 
   router.post('/sessions/:sessionId/documents/:documentId/process', async (c) => {
-    const { userId } = c.get('auth');
+    const { userId, email } = c.get('auth');
     const sessionId = c.req.param('sessionId');
     const documentId = c.req.param('documentId');
 
@@ -190,6 +190,18 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
     const doc = await getDocumentById(userId, db.db, documentId);
     if (!doc || doc.session_id !== sessionId) {
       return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
+    }
+
+    if (quota.checkDocumentProcessRetry) {
+      const retryCheck = await quota.checkDocumentProcessRetry(
+        userId,
+        documentId,
+        doc.status === 'failed',
+        email,
+      );
+      if (!retryCheck.allowed) {
+        return c.json({ error: retryCheck.reason ?? 'Batas pemrosesan dokumen tercapai.' }, 429);
+      }
     }
 
     try {

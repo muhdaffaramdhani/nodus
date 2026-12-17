@@ -65,7 +65,20 @@ export class LocalStorageProvider implements StorageProvider {
 }
 
 export class LocalQuotaPolicy implements QuotaPolicy {
-  async checkAndConsume(_userId: string, _action: QuotaAction): Promise<QuotaCheckResult> {
+  async checkAndConsume(
+    _userId: string,
+    _action: QuotaAction,
+    _email?: string,
+  ): Promise<QuotaCheckResult> {
+    return { allowed: true };
+  }
+
+  async checkDocumentProcessRetry(
+    _userId: string,
+    _documentId: string,
+    _isRetry: boolean,
+    _email?: string,
+  ): Promise<QuotaCheckResult> {
     return { allowed: true };
   }
 }

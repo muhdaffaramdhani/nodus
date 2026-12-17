@@ -73,6 +73,7 @@ export const usageActionSummarySchema = z.object({
 export type UsageActionSummary = z.infer<typeof usageActionSummarySchema>;
 
 export const adminUsageSummarySchema = z.object({
+  timezone: z.string().min(1),
   total_requests: z.number().int().min(0),
   today_requests: z.number().int().min(0),
   total_tokens_in: z.number().int().min(0),

@@ -175,14 +175,15 @@ export async function processDocument(
 
   await transitionDocumentStatus(userId, db, documentId, 'processing');
 
+  let tokensIn = 0;
+  let tokensOut = 0;
+
   try {
     const bytes = await storage.get(doc.storage_path);
     if (!bytes) {
       throw new ExtractionError('Berkas dokumen tidak ditemukan di penyimpanan.');
     }
 
-    let tokensIn = 0;
-    let tokensOut = 0;
     let pageCount = 1;
     let mapResult: AiMapOutput;
     let totalChunks = 1;
@@ -329,6 +330,14 @@ export async function processDocument(
       tokensOut,
     };
   } catch (error) {
+    if (tokensIn > 0 || tokensOut > 0) {
+      await logUsage(userId, db, {
+        id: randomUUID(),
+        action: 'process_document',
+        tokens_in: tokensIn,
+        tokens_out: tokensOut,
+      }).catch(() => {});
+    }
     const message = error instanceof Error ? error.message : 'Gagal memproses dokumen.';
     await transitionDocumentStatus(userId, db, documentId, 'failed', {
       errorMessage: message,

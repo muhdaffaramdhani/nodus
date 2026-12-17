@@ -1,6 +1,6 @@
 import { applyMergeRequestSchema } from '@nodus/shared';
 import { Hono } from 'hono';
-import type { StorageProvider } from '../adapters/types.js';
+import type { QuotaPolicy, StorageProvider } from '../adapters/types.js';
 import type { AppEnv } from '../config/env.js';
 import type { DatabaseContext } from '../db/index.js';
 import type { LlmService } from '../llm/client.js';
@@ -20,18 +20,31 @@ export interface MergeRouterDeps {
   db: DatabaseContext;
   storage: StorageProvider;
   llm: LlmService;
+  quota?: QuotaPolicy;
 }
 
-export function createMergeRouter({ env, db, storage, llm }: MergeRouterDeps) {
+export function createMergeRouter({ env, db, storage, llm, quota }: MergeRouterDeps) {
   const router = new Hono<{ Variables: AppVariables }>();
 
   router.post('/documents/:documentId/merge', async (c) => {
-    const { userId } = c.get('auth');
+    const { userId, email } = c.get('auth');
     const documentId = c.req.param('documentId');
 
     const doc = await getDocumentById(userId, db.db, documentId);
     if (!doc) {
       return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
+    }
+
+    if (quota?.checkDocumentProcessRetry) {
+      const retryCheck = await quota.checkDocumentProcessRetry(
+        userId,
+        documentId,
+        doc.status === 'failed',
+        email,
+      );
+      if (!retryCheck.allowed) {
+        return c.json({ error: retryCheck.reason ?? 'Batas pemrosesan dokumen tercapai.' }, 429);
+      }
     }
 
     try {

@@ -2,6 +2,7 @@ import type { AdminUsageSummary } from '@nodus/shared';
 import { asc, count, gte, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { usageLog } from '../db/schema.js';
+import { getQuotaDayBounds } from '../lib/quota-timezone.js';
 
 export interface LogUsageInput {
   id: string;
@@ -24,9 +25,11 @@ export async function logUsage(
   });
 }
 
-export async function getUsageSummary(db: AppDatabase): Promise<AdminUsageSummary> {
-  const startOfTodayUtc = new Date();
-  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+export async function getUsageSummary(
+  db: AppDatabase,
+  timeZone = 'Asia/Jakarta',
+): Promise<AdminUsageSummary> {
+  const { startOfDay } = getQuotaDayBounds(new Date(), timeZone);
 
   const [actionRows, todayRows] = await Promise.all([
     db
@@ -42,7 +45,7 @@ export async function getUsageSummary(db: AppDatabase): Promise<AdminUsageSummar
     db
       .select({ today_requests: count() })
       .from(usageLog)
-      .where(gte(usageLog.created_at, startOfTodayUtc)),
+      .where(gte(usageLog.created_at, startOfDay)),
   ]);
 
   let totalRequests = 0;
@@ -65,6 +68,7 @@ export async function getUsageSummary(db: AppDatabase): Promise<AdminUsageSummar
   });
 
   return {
+    timezone: timeZone,
     total_requests: totalRequests,
     today_requests: Number(todayRows[0]?.today_requests ?? 0),
     total_tokens_in: totalTokensIn,

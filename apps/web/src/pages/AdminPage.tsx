@@ -315,7 +315,7 @@ export function AdminPage() {
               </div>
               <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
                 <p className="text-xs font-medium text-muted-foreground">
-                  Pemakaian Hari Ini (UTC)
+                  Pemakaian Hari Ini ({usage?.timezone ?? 'Asia/Jakarta'})
                 </p>
                 <p className="mt-1 font-display text-2xl font-bold">{usage?.today_requests ?? 0}</p>
               </div>

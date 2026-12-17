@@ -26,7 +26,13 @@ export interface QuotaCheckResult {
 }
 
 export interface QuotaPolicy {
-  checkAndConsume(userId: string, action: QuotaAction): Promise<QuotaCheckResult>;
+  checkAndConsume(userId: string, action: QuotaAction, email?: string): Promise<QuotaCheckResult>;
+  checkDocumentProcessRetry?(
+    userId: string,
+    documentId: string,
+    isRetry: boolean,
+    email?: string,
+  ): Promise<QuotaCheckResult>;
 }
 
 export interface ModeAdapters {

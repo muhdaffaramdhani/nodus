@@ -59,6 +59,23 @@ const envSchema = z
     SUPABASE_SERVICE_ROLE_KEY: optionalTrimmedString,
     SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default('documents'),
     ADMIN_EMAILS: optionalTrimmedString,
+    QUOTA_TIMEZONE: z
+      .string()
+      .trim()
+      .min(1)
+      .default('Asia/Jakarta')
+      .refine(
+        (tz) => {
+          try {
+            new Intl.DateTimeFormat('en-US', { timeZone: tz });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { message: 'QUOTA_TIMEZONE harus berupa nama zona waktu IANA yang valid' },
+      ),
+    MAX_DOCUMENT_RETRIES_PER_DAY: z.coerce.number().int().min(0).max(50).default(3),
   })
   .superRefine((val, ctx) => {
     if (val.APP_MODE === 'hosted' && !val.DATABASE_URL) {
