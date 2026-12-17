@@ -1,5 +1,8 @@
-import { Suspense, lazy } from 'react';
+import { Loader2 } from 'lucide-react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AuthProvider, useAuth } from '@/lib/auth';
+import { LoginPage } from '@/pages/LoginPage';
 import { QuizPage } from '@/pages/QuizPage';
 import { QuizResultPage } from '@/pages/QuizResultPage';
 import { SessionDetailPage } from '@/pages/SessionDetailPage';
@@ -21,47 +24,103 @@ function PlaceholderPage({ title, subtitle }: { title: string; subtitle: string 
   );
 }
 
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { mode, loading, isAuthenticated } = useAuth();
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <span>Memeriksa sesi masuk...</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (mode === 'hosted' && !isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 export function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/sessions" replace />} />
-        <Route
-          path="/login"
-          element={<PlaceholderPage title="Masuk ke Nodus" subtitle="Halaman login." />}
-        />
-        <Route path="/sessions" element={<SessionsPage />} />
-        <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
-        <Route path="/sessions/:sessionId/quiz/:quizId" element={<QuizPage />} />
-        <Route path="/sessions/:sessionId/results/:attemptId" element={<QuizResultPage />} />
-        {DevMapPreviewPage ? (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Navigate to="/sessions" replace />} />
+          <Route path="/login" element={<LoginPage />} />
           <Route
-            path="/map-preview"
+            path="/sessions"
             element={
-              <Suspense fallback={null}>
-                <DevMapPreviewPage />
-              </Suspense>
+              <RequireAuth>
+                <SessionsPage />
+              </RequireAuth>
             }
           />
-        ) : null}
-        <Route
-          path="/sessions/:sessionId/quiz"
-          element={<PlaceholderPage title="Mode Kuis" subtitle="Kuis terhubung ke simpul peta." />}
-        />
-        <Route
-          path="/admin"
-          element={<PlaceholderPage title="Admin Allowlist" subtitle="Pengelolaan akses." />}
-        />
-        <Route
-          path="*"
-          element={
-            <PlaceholderPage
-              title="Halaman Tidak Ditemukan"
-              subtitle="Rute yang Anda tuju tidak tersedia."
+          <Route
+            path="/sessions/:sessionId"
+            element={
+              <RequireAuth>
+                <SessionDetailPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/sessions/:sessionId/quiz/:quizId"
+            element={
+              <RequireAuth>
+                <QuizPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/sessions/:sessionId/results/:attemptId"
+            element={
+              <RequireAuth>
+                <QuizResultPage />
+              </RequireAuth>
+            }
+          />
+          {DevMapPreviewPage ? (
+            <Route
+              path="/map-preview"
+              element={
+                <Suspense fallback={null}>
+                  <DevMapPreviewPage />
+                </Suspense>
+              }
             />
-          }
-        />
-      </Routes>
-    </BrowserRouter>
+          ) : null}
+          <Route
+            path="/sessions/:sessionId/quiz"
+            element={
+              <RequireAuth>
+                <PlaceholderPage title="Mode Kuis" subtitle="Kuis terhubung ke simpul peta." />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <RequireAuth>
+                <PlaceholderPage title="Admin Allowlist" subtitle="Pengelolaan akses." />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              <PlaceholderPage
+                title="Halaman Tidak Ditemukan"
+                subtitle="Rute yang Anda tuju tidak tersedia."
+              />
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

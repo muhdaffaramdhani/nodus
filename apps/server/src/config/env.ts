@@ -54,6 +54,11 @@ const envSchema = z
     MODEL_QUIZ_FALLBACK: optionalTrimmedString,
     MODEL_LIGHT: optionalTrimmedString,
     MODEL_LIGHT_FALLBACK: optionalTrimmedString,
+    SUPABASE_URL: optionalTrimmedString,
+    SUPABASE_ANON_KEY: optionalTrimmedString,
+    SUPABASE_SERVICE_ROLE_KEY: optionalTrimmedString,
+    SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default('documents'),
+    ADMIN_EMAILS: optionalTrimmedString,
   })
   .superRefine((val, ctx) => {
     if (val.APP_MODE === 'hosted' && !val.DATABASE_URL) {

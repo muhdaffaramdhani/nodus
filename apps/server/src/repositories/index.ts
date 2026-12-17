@@ -1,5 +1,6 @@
 export * from './ownership.js';
 export * from './session-repository.js';
+export * from './allowlist-repository.js';
 export * from './document-repository.js';
 export * from './map-repository.js';
 export * from './quiz-repository.js';

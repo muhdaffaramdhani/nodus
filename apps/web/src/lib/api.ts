@@ -25,6 +25,8 @@ import type {
   UpdateNodeRequest,
 } from '@nodus/shared';
 
+import { getAuthAccessToken, notifyUnauthorized } from './auth-token';
+
 export interface SessionItem {
   id: string;
   user_id: string;
@@ -54,13 +56,19 @@ export interface UploadLimits {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = getAuthAccessToken();
   const res = await fetch(url, {
+    ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
-    ...init,
   });
+
+  if (res.status === 401) {
+    notifyUnauthorized();
+  }
 
   const body = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) {
@@ -123,11 +131,17 @@ export async function listDocuments(
 export async function uploadDocument(sessionId: string, file: File): Promise<DocumentItem> {
   const formData = new FormData();
   formData.append('file', file);
+  const token = getAuthAccessToken();
 
   const res = await fetch(`/api/sessions/${sessionId}/documents`, {
     method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: formData,
   });
+
+  if (res.status === 401) {
+    notifyUnauthorized();
+  }
 
   const body = (await res.json().catch(() => ({}))) as { error?: string; document?: DocumentItem };
   if (!res.ok || !body.document) {
