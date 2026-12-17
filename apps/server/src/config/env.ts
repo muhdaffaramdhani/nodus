@@ -88,6 +88,13 @@ const envSchema = z
         { message: 'QUOTA_TIMEZONE harus berupa nama zona waktu IANA yang valid' },
       ),
     MAX_DOCUMENT_RETRIES_PER_DAY: z.coerce.number().int().min(0).max(50).default(3),
+    RATE_LIMIT_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
+    RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).max(10_000).default(120),
+    RATE_LIMIT_HEAVY_MAX: z.coerce.number().int().min(1).max(1_000).default(20),
   })
   .superRefine((val, ctx) => {
     if (val.APP_MODE === 'hosted') {
