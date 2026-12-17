@@ -239,4 +239,96 @@ export class SupabaseStorageProvider implements StorageProvider {
     const normalized = body.signedURL.startsWith('/') ? body.signedURL : `/${body.signedURL}`;
     return `${this.supabaseOrigin}/storage/v1${normalized}`;
   }
+
+  async createSignedUploadUrl(key: string): Promise<{ signedUrl: string; token?: string }> {
+    const encodedPath = sanitizeAndEncodeStorageKey(key);
+    const res = await this.executeFetch(
+      `/object/upload/sign/${this.encodedBucket}/${encodedPath}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({}),
+      },
+    );
+
+    if (!res.ok) {
+      await this.throwForErrorResponse(res, 'Gagal membuat tautan unggah sementara.');
+    }
+
+    const body = (await res.json().catch(() => null)) as {
+      url?: unknown;
+      signedURL?: unknown;
+      token?: unknown;
+    } | null;
+    const rawUrl =
+      typeof body?.url === 'string'
+        ? body.url
+        : typeof body?.signedURL === 'string'
+          ? body.signedURL
+          : null;
+    if (!rawUrl || rawUrl.length === 0) {
+      throw new StorageProviderError('Respons tautan unggah dari penyimpanan tidak valid.', 502);
+    }
+
+    let signedUrl: string;
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      const parsed = new URL(rawUrl);
+      if (parsed.origin !== this.supabaseOrigin) {
+        throw new StorageProviderError('Tautan unggah dari penyimpanan tidak valid.', 502);
+      }
+      signedUrl = parsed.toString();
+    } else {
+      const normalized = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
+      signedUrl = `${this.supabaseOrigin}/storage/v1${normalized}`;
+    }
+
+    return {
+      signedUrl,
+      ...(typeof body?.token === 'string' && body.token.length > 0 ? { token: body.token } : {}),
+    };
+  }
+
+  async getPrefix(
+    key: string,
+    maxBytes: number,
+  ): Promise<{ prefix: Uint8Array; totalSize: number | null } | null> {
+    const encodedPath = sanitizeAndEncodeStorageKey(key);
+    const endByte = Math.max(0, maxBytes - 1);
+    const res = await this.executeFetch(`/object/${this.encodedBucket}/${encodedPath}`, {
+      method: 'GET',
+      headers: {
+        Range: `bytes=0-${endByte}`,
+      },
+    });
+
+    if (res.status === 404) {
+      return null;
+    }
+    if (!res.ok && res.status !== 206) {
+      await this.throwForErrorResponse(res, 'Gagal memeriksa berkas di penyimpanan.');
+    }
+
+    let totalSize: number | null = null;
+    const contentRange = res.headers.get('content-range');
+    if (contentRange) {
+      const match = /\/(\d+)$/.exec(contentRange.trim());
+      if (match?.[1]) {
+        totalSize = Number(match[1]);
+      }
+    } else {
+      const contentLength = res.headers.get('content-length');
+      if (contentLength && /^\d+$/.test(contentLength.trim())) {
+        totalSize = Number(contentLength.trim());
+      }
+    }
+
+    const buf = await res.arrayBuffer();
+    const prefix = new Uint8Array(buf);
+    if (totalSize === null && res.status === 200) {
+      totalSize = prefix.byteLength;
+    }
+    return { prefix, totalSize };
+  }
 }

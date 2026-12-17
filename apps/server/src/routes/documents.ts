@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { formatBytes, sanitizeFileName } from '@nodus/shared';
+import {
+  finalizeUploadSchema,
+  formatBytes,
+  requestUploadUrlResponseSchema,
+  requestUploadUrlSchema,
+  sanitizeFileName,
+} from '@nodus/shared';
 import { Hono } from 'hono';
 import { StorageProviderError } from '../adapters/hosted-storage.js';
 import type { QuotaPolicy, StorageProvider } from '../adapters/types.js';
@@ -9,12 +15,17 @@ import { detectDocumentTypeFromContent } from '../lib/file-validation.js';
 import type { LlmService } from '../llm/index.js';
 import type { AppVariables } from '../middleware/auth.js';
 import {
+  cancelPendingUploadAndRefund,
+  cleanupExpiredPendingUploads,
   createDocument,
+  createPendingUpload,
+  finalizePendingUpload,
   getDocumentById,
   getNextDocumentOrderNo,
   getSessionById,
   listDocumentsBySession,
   listNodesBySession,
+  PendingUploadError,
 } from '../repositories/index.js';
 import {
   deleteDocumentFromMap,
@@ -36,7 +47,12 @@ export interface DocumentsRouterDeps {
 export function createDocumentsRouter({ env, db, storage, quota, llm }: DocumentsRouterDeps) {
   const router = new Hono<{ Variables: AppVariables }>();
 
+  const directUploadSupported = typeof storage.createSignedUploadUrl === 'function';
   const effectiveMaxUploadBytes =
+    env.APP_MODE === 'hosted' && !directUploadSupported
+      ? Math.min(env.MAX_UPLOAD_BYTES, env.HOSTED_MAX_UPLOAD_BYTES)
+      : env.MAX_UPLOAD_BYTES;
+  const serverBodyLimitBytes =
     env.APP_MODE === 'hosted'
       ? Math.min(env.MAX_UPLOAD_BYTES, env.HOSTED_MAX_UPLOAD_BYTES)
       : env.MAX_UPLOAD_BYTES;
@@ -58,6 +74,138 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
         max_upload_pages: env.MAX_UPLOAD_PAGES,
       },
     });
+  });
+
+  router.post('/sessions/:sessionId/documents/upload-url', async (c) => {
+    if (!storage.createSignedUploadUrl) {
+      return c.json({ error: 'Unggah langsung hanya tersedia pada mode hosted.' }, 400);
+    }
+
+    const { userId, email } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+
+    const session = await getSessionById(userId, db.db, sessionId);
+    if (!session) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    // Lazy cleanup terbatas (best-effort) agar kuota reservasi kedaluwarsa cepat kembali
+    await cleanupExpiredPendingUploads({ db: db.db, storage, userId, limit: 5 }).catch(() => {});
+
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: 'Payload JSON tidak valid' }, 400);
+    }
+
+    const parsed = requestUploadUrlSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Data unggahan tidak valid' }, 400);
+    }
+
+    if (parsed.data.file_size > env.MAX_UPLOAD_BYTES) {
+      return c.json(
+        { error: `Ukuran file melebihi batas maksimal ${formatBytes(env.MAX_UPLOAD_BYTES)}.` },
+        413,
+      );
+    }
+
+    const ext = parsed.data.file_name.toLowerCase().split('.').pop() ?? '';
+    const allowedExts = new Set(['pdf', 'docx', 'pptx', 'txt', 'png', 'jpg', 'jpeg', 'webp']);
+    if (!allowedExts.has(ext)) {
+      return c.json(
+        {
+          error:
+            'Ekstensi file tidak didukung. Gunakan PDF, DOCX, PPTX, TXT, atau gambar (PNG/JPG/WEBP).',
+        },
+        400,
+      );
+    }
+
+    const quotaCheck = quota.reserveUploadQuota
+      ? await quota.reserveUploadQuota(userId, email)
+      : await quota.checkAndConsume(userId, 'upload', email);
+    if (!quotaCheck.allowed) {
+      return c.json({ error: quotaCheck.reason ?? 'Kuota unggahan harian telah habis.' }, 429);
+    }
+
+    const uploadId = randomUUID();
+    const storagePath = `sessions/${sessionId}/${uploadId}`;
+    const expiresAt = new Date(Date.now() + env.PENDING_UPLOAD_TTL_SECONDS * 1000);
+
+    const pending = await createPendingUpload(userId, db.db, {
+      id: uploadId,
+      session_id: sessionId,
+      storage_path: storagePath,
+      usage_log_id: quotaCheck.usageLogId ?? null,
+      expires_at: expiresAt,
+    });
+    if (!pending) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    try {
+      const signed = await storage.createSignedUploadUrl(storagePath);
+      return c.json(
+        requestUploadUrlResponseSchema.parse({
+          upload_id: uploadId,
+          upload_url: signed.signedUrl,
+          storage_path: storagePath,
+          expires_at: expiresAt.toISOString(),
+        }),
+        201,
+      );
+    } catch (error) {
+      await cancelPendingUploadAndRefund(userId, db.db, uploadId).catch(() => {});
+      if (error instanceof StorageProviderError) {
+        return c.json({ error: error.message }, error.status as 400 | 404 | 413 | 500 | 502 | 504);
+      }
+      throw error;
+    }
+  });
+
+  router.post('/sessions/:sessionId/documents/finalize', async (c) => {
+    const { userId } = c.get('auth');
+    const sessionId = c.req.param('sessionId');
+
+    const session = await getSessionById(userId, db.db, sessionId);
+    if (!session) {
+      return c.json({ error: 'Sesi tidak ditemukan' }, 404);
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: 'Payload JSON tidak valid' }, 400);
+    }
+
+    const parsed = finalizeUploadSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Data unggahan tidak valid' }, 400);
+    }
+
+    try {
+      const result = await finalizePendingUpload({
+        userId,
+        db: db.db,
+        sessionId,
+        uploadId: parsed.data.upload_id,
+        fileName: parsed.data.file_name,
+        storage,
+        maxUploadBytes: env.MAX_UPLOAD_BYTES,
+      });
+      return c.json({ document: result.document }, result.alreadyFinalized ? 200 : 201);
+    } catch (error) {
+      if (error instanceof PendingUploadError) {
+        return c.json({ error: error.message }, error.status);
+      }
+      if (error instanceof StorageProviderError) {
+        return c.json({ error: error.message }, error.status as 400 | 404 | 413 | 500 | 502 | 504);
+      }
+      throw error;
+    }
   });
 
   router.post('/sessions/:sessionId/documents', async (c) => {
@@ -84,9 +232,9 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
       return c.json({ error: quotaCheck.reason ?? 'Kuota unggahan harian telah habis.' }, 429);
     }
 
-    if (file.size > effectiveMaxUploadBytes) {
+    if (file.size > serverBodyLimitBytes) {
       return c.json(
-        { error: `Ukuran file melebihi batas maksimal ${formatBytes(effectiveMaxUploadBytes)}.` },
+        { error: `Ukuran file melebihi batas maksimal ${formatBytes(serverBodyLimitBytes)}.` },
         413,
       );
     }
@@ -95,9 +243,9 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
     if (bytes.byteLength === 0) {
       return c.json({ error: 'File kosong tidak dapat diunggah.' }, 400);
     }
-    if (bytes.byteLength > effectiveMaxUploadBytes) {
+    if (bytes.byteLength > serverBodyLimitBytes) {
       return c.json(
-        { error: `Ukuran file melebihi batas maksimal ${formatBytes(effectiveMaxUploadBytes)}.` },
+        { error: `Ukuran file melebihi batas maksimal ${formatBytes(serverBodyLimitBytes)}.` },
         413,
       );
     }

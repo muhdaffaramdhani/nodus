@@ -18,6 +18,7 @@ const EXPECTED_RLS_TABLES = [
   'merge_drafts',
   'node_sources',
   'nodes',
+  'pending_uploads',
   'questions',
   'quizzes',
   'sessions',

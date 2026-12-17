@@ -15,6 +15,11 @@ export interface StorageProvider {
   get(key: string): Promise<Uint8Array | null>;
   delete(key: string): Promise<void>;
   getSignedUrl?(key: string): Promise<string>;
+  createSignedUploadUrl?(key: string): Promise<{ signedUrl: string; token?: string }>;
+  getPrefix?(
+    key: string,
+    maxBytes: number,
+  ): Promise<{ prefix: Uint8Array; totalSize: number | null } | null>;
 }
 
 export type QuotaAction = 'upload' | 'quiz';
@@ -23,10 +28,12 @@ export interface QuotaCheckResult {
   allowed: boolean;
   remaining?: number;
   reason?: string;
+  usageLogId?: string;
 }
 
 export interface QuotaPolicy {
   checkAndConsume(userId: string, action: QuotaAction, email?: string): Promise<QuotaCheckResult>;
+  reserveUploadQuota?(userId: string, email?: string): Promise<QuotaCheckResult>;
   checkDocumentProcessRetry?(
     userId: string,
     documentId: string,

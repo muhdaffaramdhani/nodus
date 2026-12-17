@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { setAuthAccessToken, setUnauthorizedHandler } from './auth-token';
+import { setAuthAccessToken, setHostedMode, setUnauthorizedHandler } from './auth-token';
 import { getHostedSupabaseClient } from './supabase';
 
 export type AppAuthMode = 'local' | 'hosted';
@@ -95,12 +95,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (config.mode === 'local') {
+          setHostedMode(false);
           setMode('local');
           setUser({ user_id: 'local', email: null, role: 'user' });
           setLoading(false);
           return;
         }
 
+        setHostedMode(true);
         setMode('hosted');
         hostedConfigRef.current = {
           supabaseUrl: config.supabaseUrl,

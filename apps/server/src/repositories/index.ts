@@ -1,4 +1,5 @@
 export * from './ownership.js';
+export * from './pending-upload-repository.js';
 export * from './session-repository.js';
 export * from './allowlist-repository.js';
 export * from './document-repository.js';

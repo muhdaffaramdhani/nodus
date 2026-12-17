@@ -30,6 +30,7 @@ export const usageLog = pgTable(
     action: text('action').notNull(),
     tokens_in: integer('tokens_in').notNull().default(0),
     tokens_out: integer('tokens_out').notNull().default(0),
+    refunded_at: timestamp('refunded_at', { withTimezone: true }),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('usage_log_user_id_idx').on(table.user_id)],
@@ -270,5 +271,35 @@ export const editorOpReceipts = pgTable(
     primaryKey({ columns: [table.user_id, table.op_id] }),
     index('editor_op_receipts_user_session_idx').on(table.user_id, table.session_id),
     index('editor_op_receipts_expires_at_idx').on(table.expires_at),
+  ],
+);
+
+export const pendingUploads = pgTable(
+  'pending_uploads',
+  {
+    id: text('id').primaryKey(),
+    user_id: text('user_id').notNull(),
+    session_id: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    storage_path: text('storage_path').notNull().unique(),
+    usage_log_id: text('usage_log_id'),
+    status: text('status').notNull().default('pending'),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+    finalized_document_id: text('finalized_document_id'),
+    object_deleted_at: timestamp('object_deleted_at', { withTimezone: true }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('pending_uploads_status_expires_idx').on(table.status, table.expires_at),
+    index('pending_uploads_user_session_idx').on(table.user_id, table.session_id),
+    check(
+      'pending_uploads_status_check',
+      sql`${table.status} IN ('pending', 'finalized', 'expired', 'cancelled')`,
+    ),
+    check(
+      'pending_uploads_finalized_doc_check',
+      sql`${table.finalized_document_id} IS NULL OR ${table.status} = 'finalized'`,
+    ),
   ],
 );

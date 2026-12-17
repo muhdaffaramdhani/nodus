@@ -269,7 +269,7 @@ describe('SupabaseStorageProvider & session cleanup (Task 6.5)', () => {
     const limitsRes = await hostedApp.request('/api/sessions/hosted-lim-sess/documents');
     expect(limitsRes.status).toBe(200);
     expect(await limitsRes.json()).toMatchObject({
-      limits: { max_upload_bytes: 2048 },
+      limits: { max_upload_bytes: 20 * 1024 * 1024 },
     });
 
     const form = new FormData();

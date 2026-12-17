@@ -13,7 +13,9 @@ import {
   listDocumentsBySession,
   listLinksBySession,
   listNodesBySession,
+  listPendingUploadsBySession,
   listSessionsWithStats,
+  refundUsageReservation,
   renameSession,
 } from '../repositories/index.js';
 
@@ -129,22 +131,40 @@ export function createSessionsRouter({ db, storage }: SessionsRouterDeps) {
     const { userId } = c.get('auth');
     const sessionId = c.req.param('sessionId');
 
-    const docs = await listDocumentsBySession(userId, db.db, sessionId);
+    const [docs, pendingList] = await Promise.all([
+      listDocumentsBySession(userId, db.db, sessionId),
+      listPendingUploadsBySession(userId, db.db, sessionId),
+    ]);
     const deleted = await deleteSession(userId, db.db, sessionId);
     if (!deleted) {
       return c.json({ error: 'Sesi tidak ditemukan' }, 404);
     }
 
-    const results = await Promise.allSettled(docs.map((doc) => storage.delete(doc.storage_path)));
+    for (const pending of pendingList) {
+      if (pending.status === 'pending' && pending.usage_log_id) {
+        await refundUsageReservation(db.db, pending.usage_log_id).catch(() => {});
+      }
+    }
+
+    const storageTargets = [
+      ...docs.map((doc) => ({ id: doc.id, path: doc.storage_path })),
+      ...pendingList
+        .filter((p) => p.object_deleted_at === null && p.status !== 'finalized')
+        .map((p) => ({ id: p.id, path: p.storage_path })),
+    ];
+
+    const results = await Promise.allSettled(
+      storageTargets.map((target) => storage.delete(target.path)),
+    );
     const failedDeletes = results
-      .map((res, idx) => ({ res, doc: docs[idx] }))
+      .map((res, idx) => ({ res, target: storageTargets[idx] }))
       .filter((item) => item.res.status === 'rejected');
 
     if (failedDeletes.length > 0) {
       console.warn('Sebagian berkas gagal dihapus dari penyimpanan saat hapus sesi:', {
         sessionId,
         failedCount: failedDeletes.length,
-        documentIds: failedDeletes.map((item) => item.doc?.id),
+        documentIds: failedDeletes.map((item) => item.target?.id),
       });
     }
     return c.json({ ok: true });
