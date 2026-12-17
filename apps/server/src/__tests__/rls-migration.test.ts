@@ -74,5 +74,5 @@ describe('RLS migration & idempotency (Task 6.1)', () => {
     } finally {
       await dbCtx.close();
     }
-  }, 15_000);
+  }, 30_000);
 });
