@@ -58,12 +58,12 @@ describe('Safeguards: rate limit, IP spoofing, memory bounds, & error logging (T
     });
 
     // User A: 2 kali lolos (meski 404 karena sesi tidak ada, tetap dihitung pada heavy endpoint)
-    const a1 = await app.request('/api/sessions/s-none/quizzes/generate', {
+    const a1 = await app.request('/api/sessions/s-none/generate-quiz', {
       method: 'POST',
       headers: { 'x-test-user': 'user-a', 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    const a2 = await app.request('/api/sessions/s-none/quizzes/generate', {
+    const a2 = await app.request('/api/sessions/s-none/generate-quiz', {
       method: 'POST',
       headers: { 'x-test-user': 'user-a', 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -72,7 +72,7 @@ describe('Safeguards: rate limit, IP spoofing, memory bounds, & error logging (T
     expect(a2.status).toBe(404);
 
     // User A ke-3 -> 429 + Retry-After, tanpa memanggil LLM
-    const a3 = await app.request('/api/sessions/s-none/quizzes/generate', {
+    const a3 = await app.request('/api/sessions/s-none/generate-quiz', {
       method: 'POST',
       headers: { 'x-test-user': 'user-a', 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -83,7 +83,7 @@ describe('Safeguards: rate limit, IP spoofing, memory bounds, & error logging (T
     expect(generateSpy).not.toHaveBeenCalled();
 
     // User B tetap dapat mengakses endpoint yang sama (bucket terpisah)
-    const b1 = await app.request('/api/sessions/s-none/quizzes/generate', {
+    const b1 = await app.request('/api/sessions/s-none/generate-quiz', {
       method: 'POST',
       headers: { 'x-test-user': 'user-b', 'Content-Type': 'application/json' },
       body: JSON.stringify({}),

@@ -137,7 +137,7 @@ export function createApp({
     '/api/sessions/:sessionId/documents/finalize',
     '/api/sessions/:sessionId/documents/:documentId/process',
     '/api/documents/:documentId/merge',
-    '/api/sessions/:sessionId/quizzes/generate',
+    '/api/sessions/:sessionId/generate-quiz',
     '/api/sessions/import-json',
   ]) {
     app.post(heavyPath, heavyRateLimit);
