@@ -1,7 +1,10 @@
 import type {
+  AdminUsageSummary,
+  AllowlistEntry,
   ApplyMergeResponse,
   AttemptResultResponse,
   BatchPositionsRequest,
+  CreateAllowlistEntryInput,
   CreateLinkRequest,
   CreateNodeRequest,
   DeleteDocumentPreviewResponse,
@@ -22,6 +25,7 @@ import type {
   RetryWrongResponse,
   SessionAttemptsResponse,
   SubmitAttemptResponse,
+  UpdateAllowlistEntryInput,
   UpdateNodeRequest,
 } from '@nodus/shared';
 
@@ -356,6 +360,39 @@ export async function listPendingMergeDrafts(sessionId: string): Promise<MergeDr
     `/api/sessions/${sessionId}/merge-drafts`,
   );
   return data.drafts;
+}
+
+export async function listAdminAllowlist(): Promise<AllowlistEntry[]> {
+  const data = await requestJson<{ entries: AllowlistEntry[] }>('/api/admin/allowlist');
+  return data.entries;
+}
+
+export async function createAdminAllowlistEntry(
+  payload: CreateAllowlistEntryInput,
+): Promise<AllowlistEntry> {
+  const data = await requestJson<{ entry: AllowlistEntry }>('/api/admin/allowlist', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.entry;
+}
+
+export async function updateAdminAllowlistEntry(
+  email: string,
+  payload: UpdateAllowlistEntryInput,
+): Promise<AllowlistEntry> {
+  const data = await requestJson<{ entry: AllowlistEntry }>(
+    `/api/admin/allowlist/${encodeURIComponent(email)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  return data.entry;
+}
+
+export async function getAdminUsageSummary(): Promise<AdminUsageSummary> {
+  return requestJson<AdminUsageSummary>('/api/admin/usage');
 }
 
 export async function applyMergeDraft(

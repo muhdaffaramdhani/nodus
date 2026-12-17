@@ -53,6 +53,15 @@ export function AppHeader() {
       </Link>
 
       <div className="flex items-center gap-3">
+        {user?.role === 'admin' ? (
+          <Link
+            to="/admin"
+            className="inline-flex h-10 items-center rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground hover:bg-subtle"
+          >
+            Admin
+          </Link>
+        ) : null}
+
         <Button
           variant="secondary"
           size="icon"
