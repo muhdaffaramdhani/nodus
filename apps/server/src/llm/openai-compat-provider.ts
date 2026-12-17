@@ -29,13 +29,12 @@ export class OpenAICompatLlmProvider implements LlmProvider {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async generate(request: LlmCompletionRequest): Promise<LlmCompletionResponse> {
+  private async sendOnce(request: LlmCompletionRequest): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
-    let response: Response;
     try {
-      response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
+      return await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -53,6 +52,29 @@ export class OpenAICompatLlmProvider implements LlmProvider {
       );
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  async generate(request: LlmCompletionRequest): Promise<LlmCompletionResponse> {
+    const candidates: LlmCompletionRequest[] = [request];
+    const mode = request.responseFormatMode ?? (request.jsonSchema ? 'json_schema' : 'none');
+    if (mode === 'json_schema') {
+      candidates.push({ ...request, responseFormatMode: 'json_object' });
+      candidates.push({ ...request, responseFormatMode: 'none' });
+    } else if (mode === 'json_object') {
+      candidates.push({ ...request, responseFormatMode: 'none' });
+    }
+
+    let response: Response | null = null;
+    for (let i = 0; i < candidates.length; i++) {
+      response = await this.sendOnce(candidates[i]!);
+      if (response.status !== 400 || i === candidates.length - 1) {
+        break;
+      }
+    }
+
+    if (!response) {
+      throw new LlmTransientError('Tidak ada respons dari penyedia LLM.');
     }
 
     if (!response.ok) {
