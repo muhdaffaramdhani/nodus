@@ -25,7 +25,7 @@ const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(3001),
     LOCAL_DATA_DIR: z.string().trim().min(1).default('./data'),
     DATABASE_URL: optionalTrimmedString,
-    CORS_ORIGIN: z.string().trim().default('http://localhost:5173'),
+    CORS_ORIGIN: z.string().trim().optional(),
     MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(DEFAULT_MAX_UPLOAD_BYTES),
     MAX_UPLOAD_PAGES: z.coerce.number().int().min(1).default(DEFAULT_MAX_UPLOAD_PAGES),
     CHUNK_TARGET_CHARS: z.coerce.number().int().min(500).default(12_000),
@@ -90,6 +90,16 @@ const envSchema = z
     MAX_DOCUMENT_RETRIES_PER_DAY: z.coerce.number().int().min(0).max(50).default(3),
   })
   .superRefine((val, ctx) => {
+    if (val.APP_MODE === 'hosted') {
+      const corsCheck = validateHostedCorsOrigin(val.CORS_ORIGIN);
+      if (!corsCheck.ok) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGIN'],
+          message: corsCheck.error,
+        });
+      }
+    }
     if (val.APP_MODE === 'hosted' && !val.DATABASE_URL) {
       ctx.addIssue({
         code: 'custom',
@@ -105,6 +115,76 @@ const envSchema = z
       });
     }
   });
+
+export function validateHostedCorsOrigin(
+  raw: string | undefined,
+): { ok: true; origins: string[] } | { ok: false; error: string } {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) {
+    return { ok: true, origins: [] };
+  }
+
+  const parts = trimmed.split(',').map((p) => p.trim());
+  const origins: string[] = [];
+  const seen = new Set<string>();
+
+  for (const part of parts) {
+    if (!part || part.includes('*')) {
+      return {
+        ok: false,
+        error:
+          'CORS_ORIGIN di mode hosted harus berupa daftar origin HTTPS yang valid dipisah koma (tanpa wildcard *), atau kosong untuk same-origin.',
+      };
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(part);
+    } catch {
+      return {
+        ok: false,
+        error: `CORS_ORIGIN tidak valid: "${part}" bukan URL origin yang sah.`,
+      };
+    }
+
+    if (parsed.protocol !== 'https:' || parsed.origin !== part) {
+      return {
+        ok: false,
+        error: `CORS_ORIGIN di mode hosted wajib berupa origin HTTPS eksak tanpa path/trailing slash (ditemukan: "${part}").`,
+      };
+    }
+
+    if (!seen.has(part)) {
+      seen.add(part);
+      origins.push(part);
+    }
+  }
+
+  return { ok: true, origins };
+}
+
+export function parseCorsOrigins(appMode: 'local' | 'hosted', raw: string | undefined): string[] {
+  if (appMode === 'hosted') {
+    const res = validateHostedCorsOrigin(raw);
+    if (!res.ok) {
+      throw new Error(res.error);
+    }
+    return res.origins;
+  }
+
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return ['http://localhost:5173'];
+  }
+  return Array.from(
+    new Set(
+      trimmed
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0),
+    ),
+  );
+}
 
 export type AppEnv = z.infer<typeof envSchema>;
 
