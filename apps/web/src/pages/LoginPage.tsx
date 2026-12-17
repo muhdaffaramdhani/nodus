@@ -38,19 +38,12 @@ export function LoginPage() {
       <section className="hidden flex-col justify-center gap-10 border-r border-border bg-surface px-14 py-12 lg:flex">
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" aria-hidden="true">
-                <circle cx="7" cy="12" r="3" fill="currentColor" />
-                <circle cx="17" cy="7" r="2.5" fill="currentColor" opacity="0.9" />
-                <circle cx="17" cy="17" r="2.5" fill="currentColor" opacity="0.9" />
-                <path
-                  d="M9.7 10.8L14.7 8.1M9.7 13.2L14.7 15.9"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
+            <img
+              src="/favicon.png"
+              alt=""
+              className="size-9 rounded-lg object-cover shadow-sm"
+              aria-hidden="true"
+            />
             <span className="font-display text-2xl font-bold text-foreground">Nodus</span>
           </div>
 
@@ -108,19 +101,12 @@ export function LoginPage() {
       <section className="flex items-center justify-center px-4 py-10 sm:px-8 lg:px-16">
         <div className="flex w-full max-w-[400px] flex-col gap-6 rounded-2xl border border-border bg-surface px-7 py-9 shadow-md sm:px-8 sm:py-10">
           <div className="flex items-center gap-2 lg:hidden">
-            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" aria-hidden="true">
-                <circle cx="7" cy="12" r="3" fill="currentColor" />
-                <circle cx="17" cy="7" r="2.5" fill="currentColor" opacity="0.9" />
-                <circle cx="17" cy="17" r="2.5" fill="currentColor" opacity="0.9" />
-                <path
-                  d="M9.7 10.8L14.7 8.1M9.7 13.2L14.7 15.9"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
+            <img
+              src="/favicon.png"
+              alt=""
+              className="size-8 rounded-lg object-cover shadow-sm"
+              aria-hidden="true"
+            />
             <span className="font-display text-lg font-bold text-foreground">Nodus</span>
           </div>
 
