@@ -36,9 +36,16 @@ export const documentSchema = z.object({
   status: documentStatusSchema,
   error_message: z.string().nullable(),
   storage_path: z.string().trim().min(1),
+  completed_chunks: z.number().int().min(0).default(0),
+  total_chunks: z.number().int().min(0).default(0),
   created_at: z.iso.datetime(),
 });
 export type Document = z.infer<typeof documentSchema>;
+
+export const processDocumentStepRequestSchema = z.object({
+  expected_chunk: z.number().int().min(0).optional(),
+});
+export type ProcessDocumentStepRequest = z.infer<typeof processDocumentStepRequestSchema>;
 
 export const nodeSchema = z
   .object({

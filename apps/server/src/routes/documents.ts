@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   finalizeUploadSchema,
   formatBytes,
+  processDocumentStepRequestSchema,
   requestUploadUrlResponseSchema,
   requestUploadUrlSchema,
   sanitizeFileName,
@@ -24,17 +25,38 @@ import {
   getNextDocumentOrderNo,
   getSessionById,
   listDocumentsBySession,
-  listNodesBySession,
   PendingUploadError,
+  type DocumentRow,
 } from '../repositories/index.js';
 import {
   deleteDocumentFromMap,
   DeleteDocumentError,
   getDocumentDeletePreview,
 } from '../services/delete-document.js';
-import { mergeDocumentForDocument, MergeDocumentError } from '../services/merge-document.js';
-import { DocumentNotFoundError, processDocument } from '../services/process-document.js';
+import {
+  processDocumentStep,
+  ProcessStepError,
+  runDocumentStepsToCompletion,
+} from '../services/process-document-step.js';
 import { enqueueSessionTask } from '../services/session-queue.js';
+
+function toPublicDocument(doc: DocumentRow) {
+  return {
+    id: doc.id,
+    user_id: doc.user_id,
+    session_id: doc.session_id,
+    file_name: doc.file_name,
+    file_type: doc.file_type,
+    order_no: doc.order_no,
+    page_count: doc.page_count,
+    status: doc.status,
+    error_message: doc.error_message,
+    storage_path: doc.storage_path,
+    completed_chunks: doc.completed_chunks,
+    total_chunks: doc.total_chunks,
+    created_at: doc.created_at,
+  };
+}
 
 export interface DocumentsRouterDeps {
   env: AppEnv;
@@ -68,7 +90,7 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
 
     const docs = await listDocumentsBySession(userId, db.db, sessionId);
     return c.json({
-      documents: docs,
+      documents: docs.map(toPublicDocument),
       limits: {
         max_upload_bytes: effectiveMaxUploadBytes,
         max_upload_pages: env.MAX_UPLOAD_PAGES,
@@ -196,7 +218,10 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
         storage,
         maxUploadBytes: env.MAX_UPLOAD_BYTES,
       });
-      return c.json({ document: result.document }, result.alreadyFinalized ? 200 : 201);
+      return c.json(
+        { document: toPublicDocument(result.document) },
+        result.alreadyFinalized ? 200 : 201,
+      );
     } catch (error) {
       if (error instanceof PendingUploadError) {
         return c.json({ error: error.message }, error.status);
@@ -285,7 +310,7 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
         return c.json({ error: 'Sesi tidak ditemukan' }, 404);
       }
 
-      return c.json({ document: doc }, 201);
+      return c.json({ document: toPublicDocument(doc) }, 201);
     } catch (error) {
       await storage.delete(storagePath).catch(() => {});
       throw error;
@@ -373,63 +398,57 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
       return c.json({ error: 'Dokumen tidak ditemukan' }, 404);
     }
 
-    if (quota.checkDocumentProcessRetry) {
-      const retryCheck = await quota.checkDocumentProcessRetry(
-        userId,
-        documentId,
-        doc.status === 'failed',
-        email,
-      );
+    const rawBody: unknown = await c.req.json().catch(() => ({}));
+    const parsedBody = processDocumentStepRequestSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return c.json({ error: 'Parameter pemrosesan tidak valid' }, 400);
+    }
+
+    // Batas percobaan ulang harian hanya dihitung saat dokumen berstatus failed
+    if (doc.status === 'failed' && quota.checkDocumentProcessRetry) {
+      const retryCheck = await quota.checkDocumentProcessRetry(userId, documentId, true, email);
       if (!retryCheck.allowed) {
         return c.json({ error: retryCheck.reason ?? 'Batas pemrosesan dokumen tercapai.' }, 429);
       }
     }
 
     try {
-      const responsePayload = await enqueueSessionTask(sessionId, async () => {
-        const existingNodes = await listNodesBySession(userId, db.db, sessionId);
-        if (existingNodes.length > 0) {
-          const mergeRes = await mergeDocumentForDocument({
-            userId,
-            db: db.db,
-            storage,
-            llm,
-            env,
-            documentId,
-          });
-          const updatedDoc = await getDocumentById(userId, db.db, documentId);
-          return {
-            mode: 'merge' as const,
-            document: updatedDoc ?? doc,
-            ...mergeRes,
-          };
-        }
-
-        const result = await processDocument({
+      const expectedChunk = parsedBody.data.expected_chunk;
+      if (expectedChunk !== undefined) {
+        const stepRes = await processDocumentStep({
           userId,
           db: db.db,
           storage,
           llm,
           env,
+          sessionId,
           documentId,
+          expectedChunk,
         });
+        return c.json({
+          ...stepRes,
+          document: toPublicDocument(stepRes.document),
+        });
+      }
 
-        return {
-          mode: 'extract' as const,
-          document: result.document,
-          nodes_created: result.nodesCreated,
-          links_created: result.linksCreated,
-          progress: result.progress,
-        };
+      const fullRes = await enqueueSessionTask(sessionId, () =>
+        runDocumentStepsToCompletion({
+          userId,
+          db: db.db,
+          storage,
+          llm,
+          env,
+          sessionId,
+          documentId,
+        }),
+      );
+      return c.json({
+        ...fullRes,
+        document: toPublicDocument(fullRes.document),
       });
-
-      return c.json(responsePayload);
     } catch (error) {
-      if (error instanceof DocumentNotFoundError || error instanceof MergeDocumentError) {
-        return c.json(
-          { error: error.message },
-          error instanceof MergeDocumentError ? error.statusCode : 404,
-        );
+      if (error instanceof ProcessStepError) {
+        return c.json({ error: error.message }, error.status);
       }
       const message = error instanceof Error ? error.message : 'Gagal memproses dokumen.';
       return c.json({ error: message }, 422);

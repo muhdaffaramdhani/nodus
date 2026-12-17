@@ -60,6 +60,7 @@ import {
   getSessionMap,
   listDocuments,
   listPendingMergeDrafts,
+  processDocumentStep,
   resetSessionLayout,
   restoreSubtree,
   retryWrongQuestions,
@@ -266,6 +267,71 @@ export function SessionDetailPage() {
     },
   });
 
+  const [activeDocIds, setActiveDocIds] = useState<Set<string>>(() => new Set());
+  const activeDocLoopsRef = useRef<Set<string>>(new Set());
+  const activeDocAbortRef = useRef<Map<string, AbortController>>(new Map());
+
+  useEffect(() => {
+    const aborts = activeDocAbortRef.current;
+    const loops = activeDocLoopsRef.current;
+    return () => {
+      for (const ctrl of aborts.values()) {
+        ctrl.abort();
+      }
+      aborts.clear();
+      loops.clear();
+    };
+  }, [sessionId]);
+
+  const runDocumentProcessLoop = useCallback(
+    async (docId: string, startChunk?: number) => {
+      if (!sessionId || activeDocLoopsRef.current.has(docId)) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+
+      const controller = new AbortController();
+      activeDocLoopsRef.current.add(docId);
+      activeDocAbortRef.current.set(docId, controller);
+      setActiveDocIds(new Set(activeDocLoopsRef.current));
+
+      try {
+        const existingDoc = documents.find((d) => d.id === docId);
+        let expected = startChunk ?? existingDoc?.completed_chunks ?? 0;
+
+        while (!controller.signal.aborted && activeSessionRef.current === sessionId) {
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            break;
+          }
+          const stepRes = await processDocumentStep(sessionId, docId, expected, controller.signal);
+          if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
+            break;
+          }
+          setDocuments((prev) => prev.map((d) => (d.id === docId ? stepRes.document : d)));
+          if (stepRes.done) {
+            await loadData();
+            break;
+          }
+          expected = stepRes.completed_chunks;
+        }
+      } catch {
+        if (!controller.signal.aborted && activeSessionRef.current === sessionId) {
+          const refreshed = await listDocuments(sessionId).catch(() => null);
+          if (refreshed && activeSessionRef.current === sessionId) {
+            setDocuments(refreshed.documents);
+          }
+        }
+      } finally {
+        activeDocLoopsRef.current.delete(docId);
+        activeDocAbortRef.current.delete(docId);
+        setActiveDocIds(new Set(activeDocLoopsRef.current));
+      }
+    },
+    [sessionId, documents, loadData],
+  );
+
   const handleUpload = async (file: File) => {
     if (!sessionId) {
       return;
@@ -273,6 +339,7 @@ export function SessionDetailPage() {
     const created = await uploadDocument(sessionId, file);
     setDocuments((prev) => [...prev, created]);
     setUploadOpen(false);
+    void runDocumentProcessLoop(created.id, created.completed_chunks ?? 0);
   };
 
   const handleDelete = async (documentId: string) => {
@@ -824,7 +891,13 @@ export function SessionDetailPage() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-            <DocumentList documents={documents} onDelete={handleDelete} compact />
+            <DocumentList
+              documents={documents}
+              onDelete={handleDelete}
+              onResume={(docId) => void runDocumentProcessLoop(docId)}
+              activeDocIds={activeDocIds}
+              compact
+            />
           </div>
 
           <Button
@@ -974,7 +1047,13 @@ export function SessionDetailPage() {
         title={`Dokumen (${documents.length})`}
       >
         <div className="flex flex-col gap-3 p-4">
-          <DocumentList documents={documents} onDelete={handleDelete} compact />
+          <DocumentList
+            documents={documents}
+            onDelete={handleDelete}
+            onResume={(docId) => void runDocumentProcessLoop(docId)}
+            activeDocIds={activeDocIds}
+            compact
+          />
           <Button
             type="button"
             variant="secondary"

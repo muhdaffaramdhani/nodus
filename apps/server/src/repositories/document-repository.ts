@@ -17,7 +17,7 @@ export interface CreateDocumentInput {
   storage_path: string;
 }
 
-const ALLOWED_DOCUMENT_TRANSITIONS: Record<DocumentStatus, readonly DocumentStatus[]> = {
+export const ALLOWED_DOCUMENT_TRANSITIONS: Record<DocumentStatus, readonly DocumentStatus[]> = {
   uploaded: ['processing', 'failed'],
   processing: ['ready', 'failed'],
   ready: [],

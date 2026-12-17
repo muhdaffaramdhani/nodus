@@ -62,11 +62,20 @@ export const documents = pgTable(
     status: text('status').notNull().default('uploaded'),
     error_message: text('error_message'),
     storage_path: text('storage_path').notNull(),
+    completed_chunks: integer('completed_chunks').notNull().default(0),
+    total_chunks: integer('total_chunks').notNull().default(0),
+    processing_lock_until: timestamp('processing_lock_until', { withTimezone: true }),
+    partial_state_json: jsonb('partial_state_json').$type<Record<string, unknown> | null>(),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('documents_user_id_idx').on(table.user_id),
     index('documents_session_id_idx').on(table.session_id),
+    check(
+      'documents_chunks_non_negative_check',
+      sql`${table.completed_chunks} >= 0 AND ${table.total_chunks} >= 0`,
+    ),
+    check('documents_chunks_order_check', sql`${table.completed_chunks} <= ${table.total_chunks}`),
   ],
 );
 

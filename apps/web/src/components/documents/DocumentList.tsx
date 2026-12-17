@@ -1,5 +1,5 @@
 import type { DocumentStatus } from '@nodus/shared';
-import { AlertTriangle, CheckCircle2, Clock, FileText, Loader2, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, FileText, Loader2, Play, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { DocumentItem } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -35,10 +35,18 @@ const STATUS_META: Record<
 export interface DocumentListProps {
   documents: DocumentItem[];
   onDelete: (documentId: string) => Promise<void>;
+  onResume?: (documentId: string) => void;
+  activeDocIds?: ReadonlySet<string>;
   compact?: boolean;
 }
 
-export function DocumentList({ documents, onDelete, compact = false }: DocumentListProps) {
+export function DocumentList({
+  documents,
+  onDelete,
+  onResume,
+  activeDocIds,
+  compact = false,
+}: DocumentListProps) {
   if (documents.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-surface p-4 text-center text-xs text-muted-foreground">
@@ -95,7 +103,7 @@ export function DocumentList({ documents, onDelete, compact = false }: DocumentL
               </Button>
             </div>
 
-            <div className="flex items-center">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium',
@@ -108,7 +116,46 @@ export function DocumentList({ documents, onDelete, compact = false }: DocumentL
                 />
                 {meta.label}
               </span>
+
+              {onResume &&
+              (doc.status === 'uploaded' ||
+                doc.status === 'failed' ||
+                (doc.status === 'processing' && !activeDocIds?.has(doc.id))) ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => onResume(doc.id)}
+                >
+                  <Play className="size-3" aria-hidden="true" />
+                  <span>{doc.status === 'failed' ? 'Coba lagi' : 'Lanjutkan'}</span>
+                </Button>
+              ) : null}
             </div>
+
+            {doc.status === 'processing' && (doc.total_chunks ?? 0) > 0 ? (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>
+                    Memproses bagian {doc.completed_chunks ?? 0} dari {doc.total_chunks}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                  <div
+                    className="h-full bg-primary transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((doc.completed_chunks ?? 0) / Math.max(1, doc.total_chunks ?? 1)) * 100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : null}
 
             {doc.status === 'failed' && doc.error_message ? (
               <p className="rounded-md bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">

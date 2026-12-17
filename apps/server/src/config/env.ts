@@ -66,6 +66,9 @@ const envSchema = z
       .max(20 * 1024 * 1024)
       .default(4_000_000),
     PENDING_UPLOAD_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    MAX_CHUNKS_PER_DOCUMENT: z.coerce.number().int().min(1).max(100).default(20),
+    MAX_LLM_CALLS_PER_DOCUMENT: z.coerce.number().int().min(1).max(300).default(40),
+    PROCESSING_LOCK_TTL_SECONDS: z.coerce.number().int().min(10).max(300).default(60),
     CRON_SECRET: optionalTrimmedString,
     ADMIN_EMAILS: optionalTrimmedString,
     QUOTA_TIMEZONE: z

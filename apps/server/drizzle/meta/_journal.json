@@ -78,6 +78,13 @@
       "when": 1797503330582,
       "tag": "0010_pending_uploads_and_usage_refund",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797507122121,
+      "tag": "0011_document_chunk_stepping",
+      "breakpoints": true
     }
   ]
 }
