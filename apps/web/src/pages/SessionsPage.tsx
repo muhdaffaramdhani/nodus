@@ -84,7 +84,7 @@ export function SessionsPage() {
             Sesi Belajar
           </h1>
           <p className="text-sm text-muted-foreground">
-            Pilih sesi mata kuliah untuk meninjau peta konsep atau memulai latihan kuis.
+            Pilih sesi untuk meninjau peta konsep atau memulai latihan kuis.
           </p>
         </div>
 
@@ -144,7 +144,7 @@ export function SessionsPage() {
               <p className="text-sm text-muted-foreground">
                 {search.trim()
                   ? `Tidak ada sesi yang cocok dengan "${search.trim()}".`
-                  : 'Buat sesi baru lalu unggah materi kuliah untuk menghasilkan peta konsep pertama Anda.'}
+                  : 'Buat sesi baru lalu unggah dokumen atau catatan untuk menghasilkan peta konsep pertama Anda.'}
               </p>
               {!search.trim() ? (
                 <Button className="mt-2" onClick={() => setNewOpen(true)}>

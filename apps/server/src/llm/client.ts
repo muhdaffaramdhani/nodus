@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import { buildExtractMapPrompt } from './prompts.js';
 import {
+  LlmProviderError,
   LlmTransientError,
   LlmValidationError,
   type LlmMessage,
@@ -82,7 +83,11 @@ export class LlmService {
       return { ...res, used_fallback: false };
     } catch (error) {
       // Pindah ke model cadangan HANYA untuk error jaringan, timeout, 429, atau 5xx.
-      if (error instanceof LlmTransientError && fallback) {
+      if (
+        (error instanceof LlmTransientError ||
+          (error instanceof LlmProviderError && error.status === 400)) &&
+        fallback
+      ) {
         const res = await this.executeOnModel(fallback, params, maxRetries);
         return { ...res, used_fallback: true };
       }
