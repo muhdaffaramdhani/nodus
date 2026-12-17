@@ -6,6 +6,7 @@ import { parseCorsOrigins, type AppEnv } from './config/env.js';
 import type { DatabaseContext } from './db/index.js';
 import { createLlmService, type LlmService } from './llm/index.js';
 import { logServerError } from './lib/error-logger.js';
+import { registerStaticWebRoutes } from './lib/static-web.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
 import { createRateLimitMiddleware, resolveClientIp } from './middleware/rate-limit.js';
 import { createAdminRouter } from './routes/admin.js';
@@ -175,6 +176,10 @@ export function createApp({
   app.get('/api/admin/ping', requireAdmin(), (c) => {
     return c.json({ ok: true });
   });
+
+  if (env.WEB_DIST_DIR) {
+    registerStaticWebRoutes(app, env.WEB_DIST_DIR);
+  }
 
   return app;
 }

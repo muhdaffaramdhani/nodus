@@ -27,7 +27,7 @@ Panduan ini menjelaskan langkah deploy Nodus ke **Vercel** (frontend statis + AP
 
 Proyek ini menggunakan konfigurasi di `vercel.json`:
 
-- **Build Command:** `pnpm --filter @nodus/shared build && pnpm --filter @nodus/web build`
+- **Build Command:** `pnpm --filter @nodus/web build`
 - **Output Directory:** `apps/web/dist`
 - **Serverless Function:** `api/index.ts` (`maxDuration: 60` detik)
 - **Cron Harian:** `GET /api/internal/cleanup-uploads` (`0 3 * * *` UTC)
