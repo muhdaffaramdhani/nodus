@@ -19,6 +19,7 @@ import type {
   MergeDraft,
   MoveNodePositionRequest,
   PublicQuizQuestion,
+  RequestUploadUrlResponse,
   ResetLayoutResponse,
   RestoreSubtreeRequest,
   RestoreSubtreeResponse,
@@ -29,7 +30,7 @@ import type {
   UpdateNodeRequest,
 } from '@nodus/shared';
 
-import { getAuthAccessToken, notifyUnauthorized } from './auth-token';
+import { getAuthAccessToken, isHostedMode, notifyUnauthorized } from './auth-token';
 
 export interface SessionItem {
   id: string;
@@ -133,6 +134,42 @@ export async function listDocuments(
 }
 
 export async function uploadDocument(sessionId: string, file: File): Promise<DocumentItem> {
+  if (isHostedMode()) {
+    const uploadSpec = await requestJson<RequestUploadUrlResponse>(
+      `/api/sessions/${sessionId}/documents/upload-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          file_name: file.name,
+          file_size: file.size,
+        }),
+      },
+    );
+
+    const putRes = await fetch(uploadSpec.upload_url, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+      },
+      body: file,
+    });
+    if (!putRes.ok) {
+      throw new Error(`Gagal mengunggah berkas ke penyimpanan (HTTP ${putRes.status})`);
+    }
+
+    const finalized = await requestJson<{ document: DocumentItem }>(
+      `/api/sessions/${sessionId}/documents/finalize`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          upload_id: uploadSpec.upload_id,
+          file_name: file.name,
+        }),
+      },
+    );
+    return finalized.document;
+  }
+
   const formData = new FormData();
   formData.append('file', file);
   const token = getAuthAccessToken();

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, count, eq, gte } from 'drizzle-orm';
+import { and, count, eq, gte, isNull } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { allowlist, usageLog } from '../db/schema.js';
 import { formatQuotaResetTime, getQuotaDayBounds } from '../lib/quota-timezone.js';
@@ -46,6 +46,18 @@ export class HostedQuotaPolicy implements QuotaPolicy {
     action: QuotaAction,
     email?: string,
   ): Promise<QuotaCheckResult> {
+    return this.reserveQuotaInternal(userId, action, email);
+  }
+
+  async reserveUploadQuota(userId: string, email?: string): Promise<QuotaCheckResult> {
+    return this.reserveQuotaInternal(userId, 'upload', email);
+  }
+
+  private async reserveQuotaInternal(
+    userId: string,
+    action: QuotaAction,
+    email?: string,
+  ): Promise<QuotaCheckResult> {
     const normalizedEmail = email ? normalizeEmail(email) : '';
     if (!normalizedEmail) {
       return {
@@ -87,6 +99,7 @@ export class HostedQuotaPolicy implements QuotaPolicy {
             eq(usageLog.user_id, userId),
             eq(usageLog.action, usageAction),
             gte(usageLog.created_at, startOfDay),
+            isNull(usageLog.refunded_at),
           ),
         );
 
@@ -99,8 +112,9 @@ export class HostedQuotaPolicy implements QuotaPolicy {
         };
       }
 
+      const usageLogId = randomUUID();
       await tx.insert(usageLog).values({
-        id: randomUUID(),
+        id: usageLogId,
         user_id: userId,
         action: usageAction,
         tokens_in: 0,
@@ -111,6 +125,7 @@ export class HostedQuotaPolicy implements QuotaPolicy {
       return {
         allowed: true,
         remaining: Math.max(0, limit - used - 1),
+        usageLogId,
       };
     });
   }

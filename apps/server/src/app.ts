@@ -8,6 +8,7 @@ import { createLlmService, type LlmService } from './llm/index.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createDocumentsRouter } from './routes/documents.js';
+import { createInternalRouter } from './routes/internal.js';
 import { createMergeRouter } from './routes/merge.js';
 import { createNodesRouter } from './routes/nodes.js';
 import { createQuizRouter } from './routes/quiz.js';
@@ -65,6 +66,8 @@ export function createApp({
       }),
     );
   });
+
+  app.route('/api/internal', createInternalRouter({ env, db, storage: adapters.storage }));
 
   app.use('/api/*', authMiddleware(adapters.auth));
 

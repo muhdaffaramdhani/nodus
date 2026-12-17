@@ -1,5 +1,5 @@
 import type { AdminUsageSummary } from '@nodus/shared';
-import { asc, count, gte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { usageLog } from '../db/schema.js';
 import { getQuotaDayBounds } from '../lib/quota-timezone.js';
@@ -40,12 +40,13 @@ export async function getUsageSummary(
         tokens_out: sql<number>`coalesce(sum(${usageLog.tokens_out}), 0)::int`,
       })
       .from(usageLog)
+      .where(isNull(usageLog.refunded_at))
       .groupBy(usageLog.action)
       .orderBy(asc(usageLog.action)),
     db
       .select({ today_requests: count() })
       .from(usageLog)
-      .where(gte(usageLog.created_at, startOfDay)),
+      .where(and(gte(usageLog.created_at, startOfDay), isNull(usageLog.refunded_at))),
   ]);
 
   let totalRequests = 0;
@@ -75,4 +76,21 @@ export async function getUsageSummary(
     total_tokens_out: totalTokensOut,
     by_action: byAction,
   };
+}
+
+/**
+ * Menandai baris reservasi kuota di usage_log sebagai dikembalikan (refunded)
+ * secara atomik tanpa menghapus barisnya agar riwayat token tetap utuh.
+ */
+export async function refundUsageReservation(
+  db: AppDatabase,
+  usageLogId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const updated = await db
+    .update(usageLog)
+    .set({ refunded_at: now })
+    .where(and(eq(usageLog.id, usageLogId), isNull(usageLog.refunded_at)))
+    .returning();
+  return updated.length > 0;
 }

@@ -65,6 +65,8 @@ const envSchema = z
       .min(1024)
       .max(20 * 1024 * 1024)
       .default(4_000_000),
+    PENDING_UPLOAD_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    CRON_SECRET: optionalTrimmedString,
     ADMIN_EMAILS: optionalTrimmedString,
     QUOTA_TIMEZONE: z
       .string()
