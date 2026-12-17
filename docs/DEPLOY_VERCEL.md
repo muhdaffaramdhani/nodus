@@ -83,3 +83,13 @@ Variabel sensitif berikut **hanya** diaktifkan untuk **Production**:
    - Uji login dengan email **yang ada di allowlist** (`role=admin` maupun `user`): harus berhasil masuk ke daftar sesi.
    - Uji login dengan email **di luar allowlist**: harus ditolak oleh server dengan pesan yang jelas.
 4. Uji unggah dokumen kecil dan pembuatan kuis untuk memastikan Storage privat, _chunk stepping_, dan kuota harian berjalan normal.
+
+---
+
+## 5. Pengaman Biaya & Pemantauan Error
+
+1. **Hard Budget Limit di Dasbor Penyedia API LLM**
+   - Sebelum membuka akses ke pengguna, aktifkan **Hard Budget Limit** (batas pengeluaran bulanan maksimum) serta **Usage Email Alerts** (mis. pada 50%, 80%, dan 100%) di dasbor penyedia API LLM Anda.
+   - Rate limiter aplikasi (`RATE_LIMIT_API_MAX=120`, `RATE_LIMIT_HEAVY_MAX=20` per menit per user) berfungsi sebagai peredam lonjakan per instance serverless, sedangkan kuota harian atomik di Postgres (`allowlist` + `usage_log`) dan _hard budget limit_ di penyedia API merupakan pengaman biaya utama.
+2. **Pemantauan Error Log**
+   - Error server yang tidak tertangani dicatat dalam format JSON satu baris (`request_id`, `method`, `path`, `user_id`, `error_name`, `message` yang sudah disanitasi dari token/URI DB) di Vercel Runtime Logs, sedangkan klien hanya menerima pesan generik beserta `request_id`.

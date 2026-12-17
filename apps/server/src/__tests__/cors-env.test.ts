@@ -51,56 +51,63 @@ describe('CORS & hosted env validation (Task 6.7)', () => {
     ).toThrow();
   });
 
+  let corsDbCtx: DatabaseContext;
+
+  beforeAll(async () => {
+    corsDbCtx = await createDatabase(parseEnv({ APP_MODE: 'local' }), {
+      pgliteDataDir: ':memory:',
+    });
+  });
+
+  afterAll(async () => {
+    await corsDbCtx.close();
+  });
+
   it('hanya mengirim CORS dan credentials untuk origin yang cocok persis tanpa me-reflect origin lain', async () => {
     const localEnv = parseEnv({
       APP_MODE: 'local',
       CORS_ORIGIN: 'https://app.nodus.id,https://nodus.example.com',
     });
-    const dbCtx = await createDatabase(localEnv, { pgliteDataDir: ':memory:' });
-    try {
-      const auth: AuthProvider = {
-        async authenticate() {
-          return { userId: 'cors-u1', email: 'cors@example.com', role: 'user' };
-        },
-      };
-      const app = createApp({
-        env: localEnv,
-        db: dbCtx,
-        adapters: {
-          auth,
-          storage: new LocalStorageProvider('./data'),
-          quota: new LocalQuotaPolicy(),
-        },
-        llm: new LlmService(new MockLlmProvider(), localEnv),
-      });
+    const auth: AuthProvider = {
+      async authenticate() {
+        return { userId: 'cors-u1', email: 'cors@example.com', role: 'user' };
+      },
+    };
+    const app = createApp({
+      env: localEnv,
+      db: corsDbCtx,
+      adapters: {
+        auth,
+        storage: new LocalStorageProvider('./data'),
+        quota: new LocalQuotaPolicy(),
+      },
+      llm: new LlmService(new MockLlmProvider(), localEnv),
+    });
 
-      const allowedRes = await app.request('/api/auth/config', {
-        headers: { Origin: 'https://app.nodus.id' },
-      });
-      expect(allowedRes.status).toBe(200);
-      expect(allowedRes.headers.get('access-control-allow-origin')).toBe('https://app.nodus.id');
-      expect(allowedRes.headers.get('access-control-allow-credentials')).toBe('true');
+    const allowedRes = await app.request('/api/auth/config', {
+      headers: { Origin: 'https://app.nodus.id' },
+    });
+    expect(allowedRes.status).toBe(200);
+    expect(allowedRes.headers.get('access-control-allow-origin')).toBe('https://app.nodus.id');
+    expect(allowedRes.headers.get('access-control-allow-credentials')).toBe('true');
 
-      const rejectedGet = await app.request('/api/auth/config', {
-        headers: { Origin: 'https://preview-abc.vercel.app' },
-      });
-      expect(rejectedGet.status).toBe(200);
-      expect(rejectedGet.headers.get('access-control-allow-origin')).toBeNull();
-      expect(rejectedGet.headers.get('access-control-allow-credentials')).toBeNull();
+    const rejectedGet = await app.request('/api/auth/config', {
+      headers: { Origin: 'https://preview-abc.vercel.app' },
+    });
+    expect(rejectedGet.status).toBe(200);
+    expect(rejectedGet.headers.get('access-control-allow-origin')).toBeNull();
+    expect(rejectedGet.headers.get('access-control-allow-credentials')).toBeNull();
 
-      const rejectedPreflight = await app.request('/api/auth/config', {
-        method: 'OPTIONS',
-        headers: {
-          Origin: 'https://preview-abc.vercel.app',
-          'Access-Control-Request-Method': 'GET',
-        },
-      });
-      expect(rejectedPreflight.status).toBe(403);
-      expect(rejectedPreflight.headers.get('access-control-allow-origin')).toBeNull();
-      expect(rejectedPreflight.headers.get('access-control-allow-credentials')).toBeNull();
-    } finally {
-      await dbCtx.close();
-    }
+    const rejectedPreflight = await app.request('/api/auth/config', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://preview-abc.vercel.app',
+        'Access-Control-Request-Method': 'GET',
+      },
+    });
+    expect(rejectedPreflight.status).toBe(403);
+    expect(rejectedPreflight.headers.get('access-control-allow-origin')).toBeNull();
+    expect(rejectedPreflight.headers.get('access-control-allow-credentials')).toBeNull();
   });
 });
 

@@ -5,7 +5,9 @@ import { createAdapters, type ModeAdapters } from './adapters/index.js';
 import { parseCorsOrigins, type AppEnv } from './config/env.js';
 import type { DatabaseContext } from './db/index.js';
 import { createLlmService, type LlmService } from './llm/index.js';
+import { logServerError } from './lib/error-logger.js';
 import { authMiddleware, requireAdmin, type AppVariables } from './middleware/auth.js';
+import { createRateLimitMiddleware, resolveClientIp } from './middleware/rate-limit.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createDocumentsRouter } from './routes/documents.js';
 import { createInternalRouter } from './routes/internal.js';
@@ -28,6 +30,11 @@ export function createApp({
   llm = createLlmService(env),
 }: AppDependencies) {
   const app = new Hono<{ Variables: AppVariables }>();
+
+  app.onError((err, c) => {
+    const requestId = logServerError(err, c);
+    return c.json({ error: 'Terjadi kesalahan pada server.', request_id: requestId }, 500);
+  });
 
   const allowedOrigins = parseCorsOrigins(env.APP_MODE, env.CORS_ORIGIN);
 
@@ -76,6 +83,16 @@ export function createApp({
     }
   });
 
+  app.use(
+    '/api/auth/config',
+    createRateLimitMiddleware({
+      enabled: env.RATE_LIMIT_ENABLED,
+      windowSeconds: env.RATE_LIMIT_WINDOW_SECONDS,
+      maxRequests: env.RATE_LIMIT_API_MAX,
+      keyFn: (c) => `ip:${resolveClientIp(c)}`,
+    }),
+  );
+
   app.get('/api/auth/config', (c) => {
     if (env.APP_MODE === 'local') {
       return c.json(authConfigResponseSchema.parse({ mode: 'local' }));
@@ -95,6 +112,35 @@ export function createApp({
   app.route('/api/internal', createInternalRouter({ env, db, storage: adapters.storage }));
 
   app.use('/api/*', authMiddleware(adapters.auth));
+
+  app.use(
+    '/api/*',
+    createRateLimitMiddleware({
+      enabled: env.RATE_LIMIT_ENABLED,
+      windowSeconds: env.RATE_LIMIT_WINDOW_SECONDS,
+      maxRequests: env.RATE_LIMIT_API_MAX,
+      keyFn: (c) => `user:${c.get('auth').userId}`,
+    }),
+  );
+
+  const heavyRateLimit = createRateLimitMiddleware({
+    enabled: env.RATE_LIMIT_ENABLED,
+    windowSeconds: env.RATE_LIMIT_WINDOW_SECONDS,
+    maxRequests: env.RATE_LIMIT_HEAVY_MAX,
+    keyFn: (c) => `heavy:${c.get('auth').userId}`,
+  });
+
+  for (const heavyPath of [
+    '/api/sessions/:sessionId/documents',
+    '/api/sessions/:sessionId/documents/upload-url',
+    '/api/sessions/:sessionId/documents/finalize',
+    '/api/sessions/:sessionId/documents/:documentId/process',
+    '/api/documents/:documentId/merge',
+    '/api/sessions/:sessionId/quizzes/generate',
+    '/api/sessions/import-json',
+  ]) {
+    app.post(heavyPath, heavyRateLimit);
+  }
 
   app.get('/api/me', (c) => {
     const auth = c.get('auth');

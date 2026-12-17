@@ -71,16 +71,71 @@ export interface UploadLimits {
   max_upload_pages: number;
 }
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getAuthAccessToken();
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    },
+export class ApiError extends Error {
+  readonly status: number;
+  readonly retryAfterSeconds?: number;
+
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export function parseRetryAfterSeconds(headerValue: string | null): number | undefined {
+  if (!headerValue) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(headerValue.trim(), 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return undefined;
+  }
+  return Math.min(60, parsed);
+}
+
+export function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Dibatalkan', 'AbortError'));
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Dibatalkan', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+async function requestJson<T>(
+  url: string,
+  init?: RequestInit & { skipAutoRetry429?: boolean },
+): Promise<T> {
+  const { skipAutoRetry429, ...fetchInit } = init ?? {};
+  const token = getAuthAccessToken();
+
+  const doFetch = () =>
+    fetch(url, {
+      ...fetchInit,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...fetchInit.headers,
+      },
+    });
+
+  let res = await doFetch();
+  if (res.status === 429 && !skipAutoRetry429) {
+    const retryAfter = parseRetryAfterSeconds(res.headers.get('Retry-After'));
+    if (retryAfter !== undefined) {
+      await sleepWithAbort(retryAfter * 1000, fetchInit.signal ?? undefined);
+      res = await doFetch();
+    }
+  }
 
   if (res.status === 401) {
     notifyUnauthorized();
@@ -88,7 +143,13 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
   const body = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) {
-    throw new Error(body.error ?? `Permintaan gagal (HTTP ${res.status})`);
+    const retryAfter =
+      res.status === 429 ? parseRetryAfterSeconds(res.headers.get('Retry-After')) : undefined;
+    throw new ApiError(
+      res.status,
+      body.error ?? `Permintaan gagal (HTTP ${res.status})`,
+      retryAfter,
+    );
   }
   return body;
 }
@@ -220,6 +281,7 @@ export async function processDocumentStep(
       method: 'POST',
       body: JSON.stringify({ expected_chunk: expectedChunk }),
       signal,
+      skipAutoRetry429: true,
     },
   );
 }

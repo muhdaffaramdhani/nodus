@@ -51,6 +51,7 @@ import {
 } from '@/components/workspace/WorkspaceStates';
 import { useSessionPolling } from '@/hooks/useSessionPolling';
 import {
+  ApiError,
   createManualLink,
   createManualNode,
   deleteManualLink,
@@ -58,6 +59,7 @@ import {
   getAttemptResult,
   getSession,
   getSessionMap,
+  sleepWithAbort,
   listDocuments,
   listPendingMergeDrafts,
   processDocumentStep,
@@ -305,16 +307,30 @@ export function SessionDetailPage() {
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             break;
           }
-          const stepRes = await processDocumentStep(sessionId, docId, expected, controller.signal);
-          if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
-            break;
+          try {
+            const stepRes = await processDocumentStep(
+              sessionId,
+              docId,
+              expected,
+              controller.signal,
+            );
+            if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
+              break;
+            }
+            setDocuments((prev) => prev.map((d) => (d.id === docId ? stepRes.document : d)));
+            if (stepRes.done) {
+              await loadData();
+              break;
+            }
+            expected = stepRes.completed_chunks;
+          } catch (stepErr) {
+            if (stepErr instanceof ApiError && stepErr.status === 429) {
+              const waitSec = stepErr.retryAfterSeconds ?? 2;
+              await sleepWithAbort(waitSec * 1000, controller.signal);
+              continue;
+            }
+            throw stepErr;
           }
-          setDocuments((prev) => prev.map((d) => (d.id === docId ? stepRes.document : d)));
-          if (stepRes.done) {
-            await loadData();
-            break;
-          }
-          expected = stepRes.completed_chunks;
         }
       } catch {
         if (!controller.signal.aborted && activeSessionRef.current === sessionId) {
