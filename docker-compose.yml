@@ -1,0 +1,22 @@
+services:
+  nodus:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: nodus-local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    env_file:
+      - .env
+    environment:
+      APP_MODE: local
+      HOST: 0.0.0.0
+      PORT: "3001"
+      LOCAL_DATA_DIR: /app/data
+      WEB_DIST_DIR: /app/web-dist
+    volumes:
+      - nodus_data:/app/data
+
+volumes:
+  nodus_data:

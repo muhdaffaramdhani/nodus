@@ -14,7 +14,7 @@ async function main() {
   const adapters = createAdapters(env, db.db);
   const app = createApp({ env, db, adapters });
 
-  const hostname = env.APP_MODE === 'local' ? '127.0.0.1' : env.HOST;
+  const hostname = env.HOST;
 
   serve(
     {

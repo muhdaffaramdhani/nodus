@@ -24,6 +24,7 @@ const envSchema = z
     HOST: z.string().trim().min(1).default('127.0.0.1'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3001),
     LOCAL_DATA_DIR: z.string().trim().min(1).default('./data'),
+    WEB_DIST_DIR: optionalTrimmedString,
     DATABASE_URL: optionalTrimmedString,
     CORS_ORIGIN: z.string().trim().optional(),
     MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).default(DEFAULT_MAX_UPLOAD_BYTES),
