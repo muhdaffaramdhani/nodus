@@ -2,6 +2,7 @@ import type { AppEnv } from '../config/env.js';
 import type { AppDatabase } from '../db/index.js';
 import { HostedAuthProvider } from './hosted-auth.js';
 import { HostedQuotaPolicy } from './hosted-quota.js';
+import { SupabaseStorageProvider } from './hosted-storage.js';
 import {
   HostedStubAuthProvider,
   HostedStubQuotaPolicy,
@@ -24,7 +25,15 @@ export function createAdapters(env: AppEnv, db?: AppDatabase): ModeAdapters {
       db && env.SUPABASE_URL
         ? new HostedAuthProvider({ supabaseUrl: env.SUPABASE_URL, db })
         : new HostedStubAuthProvider(),
-    storage: new HostedStubStorageProvider(),
+    storage:
+      env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+        ? new SupabaseStorageProvider({
+            supabaseUrl: env.SUPABASE_URL,
+            serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+            bucket: env.SUPABASE_STORAGE_BUCKET,
+            signedUrlExpiresSeconds: env.SUPABASE_SIGNED_URL_EXPIRES_SECONDS,
+          })
+        : new HostedStubStorageProvider(),
     quota: db
       ? new HostedQuotaPolicy({
           db,
@@ -40,3 +49,4 @@ export * from './local.js';
 export * from './hosted-stub.js';
 export * from './hosted-auth.js';
 export * from './hosted-quota.js';
+export * from './hosted-storage.js';

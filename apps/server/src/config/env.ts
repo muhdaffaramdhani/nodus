@@ -58,6 +58,13 @@ const envSchema = z
     SUPABASE_ANON_KEY: optionalTrimmedString,
     SUPABASE_SERVICE_ROLE_KEY: optionalTrimmedString,
     SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default('documents'),
+    SUPABASE_SIGNED_URL_EXPIRES_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+    HOSTED_MAX_UPLOAD_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1024)
+      .max(20 * 1024 * 1024)
+      .default(4_000_000),
     ADMIN_EMAILS: optionalTrimmedString,
     QUOTA_TIMEZONE: z
       .string()

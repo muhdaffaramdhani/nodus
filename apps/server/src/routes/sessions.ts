@@ -135,7 +135,18 @@ export function createSessionsRouter({ db, storage }: SessionsRouterDeps) {
       return c.json({ error: 'Sesi tidak ditemukan' }, 404);
     }
 
-    await Promise.allSettled(docs.map((doc) => storage.delete(doc.storage_path)));
+    const results = await Promise.allSettled(docs.map((doc) => storage.delete(doc.storage_path)));
+    const failedDeletes = results
+      .map((res, idx) => ({ res, doc: docs[idx] }))
+      .filter((item) => item.res.status === 'rejected');
+
+    if (failedDeletes.length > 0) {
+      console.warn('Sebagian berkas gagal dihapus dari penyimpanan saat hapus sesi:', {
+        sessionId,
+        failedCount: failedDeletes.length,
+        documentIds: failedDeletes.map((item) => item.doc?.id),
+      });
+    }
     return c.json({ ok: true });
   });
 
