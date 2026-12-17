@@ -7,7 +7,7 @@ import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-post
 import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
 import { drizzle as drizzlePglite, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
-import { Pool } from 'pg';
+import { Pool, type PoolConfig } from 'pg';
 import type { AppEnv } from '../config/env.js';
 import * as schema from './schema.js';
 
@@ -26,6 +26,33 @@ export interface CreateDatabaseOptions {
   /** Khusus untuk pengujian: gunakan ':memory:' agar tidak menulis ke disk. */
   pgliteDataDir?: string;
   migrationsFolder?: string;
+}
+
+function buildPgPoolConfig(
+  connectionString: string | undefined,
+  maxConnections: number,
+): PoolConfig {
+  if (!connectionString) {
+    throw new Error('DATABASE_URL wajib diisi saat APP_MODE=hosted.');
+  }
+  let isRemote = true;
+  let sslDisabled = false;
+  let strictSsl = false;
+  try {
+    const parsed = new URL(connectionString);
+    isRemote = parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1';
+    const sslmode = parsed.searchParams.get('sslmode');
+    sslDisabled = sslmode === 'disable';
+    strictSsl = sslmode === 'verify-full' || sslmode === 'verify-ca';
+  } catch {
+    // Biarkan pg menangani string koneksi non-standar
+  }
+
+  return {
+    connectionString,
+    max: maxConnections,
+    ...(isRemote && !sslDisabled && !strictSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
 }
 
 export async function createDatabase(
@@ -58,7 +85,7 @@ export async function createDatabase(
     };
   }
 
-  const pool = new Pool({ connectionString: env.DATABASE_URL });
+  const pool = new Pool(buildPgPoolConfig(env.DATABASE_URL, 5));
   const db = drizzlePg(pool, { schema });
 
   return {
@@ -83,7 +110,7 @@ export async function runMigrations(
     return;
   }
 
-  const pool = new Pool({ connectionString: env.DATABASE_URL });
+  const pool = new Pool(buildPgPoolConfig(env.DATABASE_URL, 1));
   const db = drizzlePg(pool, { schema });
   try {
     await migratePg(db, { migrationsFolder });
