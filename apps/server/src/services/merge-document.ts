@@ -330,6 +330,14 @@ export async function mergeDocumentForDocument(params: {
       message: `Draf penggabungan berhasil dibuat.${truncateNote}`,
     };
   } catch (err) {
+    if (totalTokensIn > 0 || totalTokensOut > 0) {
+      await logUsage(userId, db, {
+        id: randomUUID(),
+        action: 'merge',
+        tokens_in: totalTokensIn,
+        tokens_out: totalTokensOut,
+      }).catch(() => {});
+    }
     const message =
       err instanceof Error ? err.message : 'Gagal menggabungkan dokumen ke peta konsep.';
     if (didTransitionToProcessing) {

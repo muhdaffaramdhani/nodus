@@ -91,9 +91,12 @@ export function createApp({
     }),
   );
   app.route('/api', createQuizRouter({ db, llm, quota: adapters.quota }));
-  app.route('/api', createMergeRouter({ env, db, storage: adapters.storage, llm }));
+  app.route(
+    '/api',
+    createMergeRouter({ env, db, storage: adapters.storage, llm, quota: adapters.quota }),
+  );
   app.route('/api', createNodesRouter({ db }));
-  app.route('/api/admin', createAdminRouter({ db }));
+  app.route('/api/admin', createAdminRouter({ db, env }));
 
   app.get('/api/admin/ping', requireAdmin(), (c) => {
     return c.json({ ok: true });

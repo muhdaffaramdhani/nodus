@@ -56,8 +56,8 @@ export function createQuizRouter({ db, llm, quota }: QuizRouterDeps) {
       );
     }
 
-    const { userId } = c.get('auth');
-    const quotaResult = await quota.checkAndConsume(userId, 'quiz');
+    const { userId, email } = c.get('auth');
+    const quotaResult = await quota.checkAndConsume(userId, 'quiz', email);
     if (!quotaResult.allowed) {
       return c.json({ error: quotaResult.reason ?? 'Kuota harian pembuatan kuis habis' }, 429);
     }
