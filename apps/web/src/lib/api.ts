@@ -207,7 +207,70 @@ export async function listDocuments(
   );
 }
 
-export async function uploadDocument(sessionId: string, file: File): Promise<DocumentItem> {
+interface UploadProgressResult {
+  status: number;
+  ok: boolean;
+  responseText: string;
+}
+
+function sendWithUploadProgress(
+  method: 'POST' | 'PUT',
+  url: string,
+  body: FormData | File,
+  headers: Record<string, string> | undefined,
+  onProgress: ((percent: number) => void) | undefined,
+  minPercent: number,
+  maxPercent: number,
+): Promise<UploadProgressResult> {
+  if (typeof XMLHttpRequest === 'undefined') {
+    return fetch(url, { method, headers, body }).then(async (res) => ({
+      status: res.status,
+      ok: res.ok,
+      responseText: await res.text().catch(() => ''),
+    }));
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    if (headers) {
+      for (const [key, val] of Object.entries(headers)) {
+        xhr.setRequestHeader(key, val);
+      }
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress || !event.lengthComputable || event.total <= 0) {
+        return;
+      }
+      const ratio = Math.min(1, Math.max(0, event.loaded / event.total));
+      const pct = Math.round(minPercent + ratio * (maxPercent - minPercent));
+      onProgress(pct);
+    };
+
+    xhr.onload = () => {
+      resolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        responseText: xhr.responseText ?? '',
+      });
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Koneksi terputus saat mengunggah berkas.'));
+    };
+
+    xhr.send(body);
+  });
+}
+
+export async function uploadDocument(
+  sessionId: string,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<DocumentItem> {
+  onProgress?.(2);
+
   if (isHostedMode()) {
     const uploadSpec = await requestJson<RequestUploadUrlResponse>(
       `/api/sessions/${sessionId}/documents/upload-url`,
@@ -219,17 +282,21 @@ export async function uploadDocument(sessionId: string, file: File): Promise<Doc
         }),
       },
     );
+    onProgress?.(8);
 
-    const putRes = await fetch(uploadSpec.upload_url, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': file.type || 'application/octet-stream',
-      },
-      body: file,
-    });
+    const putRes = await sendWithUploadProgress(
+      'PUT',
+      uploadSpec.upload_url,
+      file,
+      { 'Content-Type': file.type || 'application/octet-stream' },
+      onProgress,
+      8,
+      92,
+    );
     if (!putRes.ok) {
       throw new Error(`Gagal mengunggah berkas ke penyimpanan (HTTP ${putRes.status})`);
     }
+    onProgress?.(95);
 
     const finalized = await requestJson<{ document: DocumentItem }>(
       `/api/sessions/${sessionId}/documents/finalize`,
@@ -241,6 +308,7 @@ export async function uploadDocument(sessionId: string, file: File): Promise<Doc
         }),
       },
     );
+    onProgress?.(100);
     return finalized.document;
   }
 
@@ -248,20 +316,30 @@ export async function uploadDocument(sessionId: string, file: File): Promise<Doc
   formData.append('file', file);
   const token = getAuthAccessToken();
 
-  const res = await fetch(`/api/sessions/${sessionId}/documents`, {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: formData,
-  });
+  const res = await sendWithUploadProgress(
+    'POST',
+    `/api/sessions/${sessionId}/documents`,
+    formData,
+    token ? { Authorization: `Bearer ${token}` } : undefined,
+    onProgress,
+    5,
+    95,
+  );
 
   if (res.status === 401) {
     notifyUnauthorized();
   }
 
-  const body = (await res.json().catch(() => ({}))) as { error?: string; document?: DocumentItem };
+  let body: { error?: string; document?: DocumentItem } = {};
+  try {
+    body = JSON.parse(res.responseText) as { error?: string; document?: DocumentItem };
+  } catch {
+    body = {};
+  }
   if (!res.ok || !body.document) {
     throw new Error(body.error ?? `Gagal mengunggah dokumen (HTTP ${res.status})`);
   }
+  onProgress?.(100);
   return body.document;
 }
 

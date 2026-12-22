@@ -84,6 +84,7 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
 
       {!isRoot || nodeData.showEditHandles ? (
         <Handle
+          id="target-left"
           type="target"
           position={Position.Left}
           isConnectable={Boolean(nodeData.showEditHandles)}
@@ -93,6 +94,27 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
           )}
         />
       ) : null}
+      <Handle
+        id="target-right"
+        type="target"
+        position={Position.Right}
+        isConnectable={false}
+        className="!pointer-events-none !size-1.5 !border-0 !bg-transparent !opacity-0"
+      />
+      <Handle
+        id="target-top"
+        type="target"
+        position={Position.Top}
+        isConnectable={false}
+        className="!pointer-events-none !size-1.5 !border-0 !bg-transparent !opacity-0"
+      />
+      <Handle
+        id="target-bottom"
+        type="target"
+        position={Position.Bottom}
+        isConnectable={false}
+        className="!pointer-events-none !size-1.5 !border-0 !bg-transparent !opacity-0"
+      />
 
       {isMatch ? (
         <Search
@@ -158,6 +180,7 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
       ) : null}
 
       <Handle
+        id="source-right"
         type="source"
         position={Position.Right}
         isConnectable={Boolean(nodeData.showEditHandles)}
@@ -168,6 +191,27 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
             ? '!border-[var(--color-primary-600)] !bg-surface'
             : '!border-surface !bg-[var(--color-primary-500)]',
         )}
+      />
+      <Handle
+        id="source-left"
+        type="source"
+        position={Position.Left}
+        isConnectable={false}
+        className="!pointer-events-none !size-1.5 !border-0 !bg-transparent !opacity-0"
+      />
+      <Handle
+        id="source-top"
+        type="source"
+        position={Position.Top}
+        isConnectable={false}
+        className="!pointer-events-none !size-1.5 !border-0 !bg-transparent !opacity-0"
+      />
+      <Handle
+        id="source-bottom"
+        type="source"
+        position={Position.Bottom}
+        isConnectable={false}
+        className="!pointer-events-none !size-1.5 !border-0 !bg-transparent !opacity-0"
       />
     </div>
   );

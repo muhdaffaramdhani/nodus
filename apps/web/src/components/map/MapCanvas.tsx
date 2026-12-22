@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { ConceptNode } from './ConceptNode';
 import { buildGraphIndex, computeVisibleGraph, getCollapsibleNodeIds } from './graph-filter';
 import {
+  computeCrossEdgeHandles,
   layoutGraphLeftToRight,
   type ConceptNodeData,
   type LayoutInput,
@@ -418,14 +419,18 @@ export function MapCanvas({
   }, [filtered.visibleHighlightedIds, nodes]);
 
   const edges = useMemo<Edge[]>(() => {
+    const posById = new Map(nodes.map((n) => [n.id, n.position]));
     return layout.edges.map((edge) => {
       const isCross = edge.id.startsWith('link-');
       if (!isCross) {
         return { ...edge, selectable: false, deletable: false, focusable: false };
       }
+      const handles = computeCrossEdgeHandles(posById.get(edge.source), posById.get(edge.target));
       const isSelected = Boolean(editMode && edge.id === selectedEdgeId);
       return {
         ...edge,
+        sourceHandle: handles.sourceHandle,
+        targetHandle: handles.targetHandle,
         selectable: Boolean(editMode),
         deletable: false,
         focusable: Boolean(editMode),
@@ -436,7 +441,7 @@ export function MapCanvas({
         },
       };
     });
-  }, [layout.edges, editMode, selectedEdgeId]);
+  }, [layout.edges, nodes, editMode, selectedEdgeId]);
 
   const selectedCrossLinkId =
     editMode && selectedEdgeId && selectedEdgeId.startsWith('link-')

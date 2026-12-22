@@ -417,11 +417,11 @@ export function SessionDetailPage() {
     runDocumentProcessLoop,
   ]);
 
-  const handleUpload = async (file: File) => {
+  const handleUpload = async (file: File, onProgress?: (percent: number) => void) => {
     if (!sessionId) {
       return;
     }
-    const created = await uploadDocument(sessionId, file);
+    const created = await uploadDocument(sessionId, file, onProgress);
     setDocuments((prev) => [...prev, created]);
     setUploadOpen(false);
     void runDocumentProcessLoop(created.id, created.completed_chunks ?? 0);
