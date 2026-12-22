@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 export interface UploadZoneProps {
   maxBytes?: number;
   disabled?: boolean;
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (file: File, onProgress: (percent: number) => void) => Promise<void>;
 }
 
 export function UploadZone({
@@ -23,6 +23,8 @@ export function UploadZone({
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadingFileName, setUploadingFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleFile = async (file: File | undefined) => {
@@ -38,12 +40,16 @@ export function UploadZone({
 
     setError(null);
     setUploading(true);
+    setUploadProgress(0);
+    setUploadingFileName(file.name);
     try {
-      await onUpload(file);
+      await onUpload(file, (pct) => setUploadProgress(Math.min(100, Math.max(0, pct))));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengunggah berkas.');
     } finally {
       setUploading(false);
+      setUploadProgress(0);
+      setUploadingFileName(null);
       if (inputRef.current) {
         inputRef.current.value = '';
       }
@@ -85,13 +91,30 @@ export function UploadZone({
         <div className="flex size-12 items-center justify-center rounded-full bg-primary-soft-bg text-primary-soft-fg">
           <Upload className="size-5" aria-hidden="true" />
         </div>
-        <div className="space-y-1">
+        <div className="w-full max-w-xs space-y-2">
           <p className="text-sm font-semibold text-foreground">
             {uploading ? 'Mengunggah berkas...' : 'Seret & lepas dokumen di sini'}
           </p>
-          <p className="text-xs text-muted-foreground">
-            PDF, DOCX, PPTX, TXT, atau gambar (PNG/JPG/WEBP) · Maksimal {formatBytes(maxBytes)}
-          </p>
+          {uploading ? (
+            <div className="space-y-1.5" role="status" aria-live="polite">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate font-medium text-foreground">{uploadingFileName}</span>
+                <span className="shrink-0 tabular-nums font-semibold text-primary">
+                  {uploadProgress}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-subtle">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-150 ease-out"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              PDF, DOCX, PPTX, TXT, atau gambar (PNG/JPG/WEBP) · Maksimal {formatBytes(maxBytes)}
+            </p>
+          )}
         </div>
 
         <input

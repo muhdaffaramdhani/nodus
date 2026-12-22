@@ -55,6 +55,27 @@ export interface LayoutResult {
   edges: Edge[];
 }
 
+export function computeCrossEdgeHandles(
+  fromPos: { x: number; y: number } | undefined,
+  toPos: { x: number; y: number } | undefined,
+): { sourceHandle: string; targetHandle: string } {
+  if (!fromPos || !toPos) {
+    return { sourceHandle: 'source-right', targetHandle: 'target-left' };
+  }
+  const dx = toPos.x - fromPos.x;
+  const dy = toPos.y - fromPos.y;
+  if (dx >= 60) {
+    return { sourceHandle: 'source-right', targetHandle: 'target-left' };
+  }
+  if (dx <= -60) {
+    return { sourceHandle: 'source-left', targetHandle: 'target-right' };
+  }
+  if (dy >= 0) {
+    return { sourceHandle: 'source-bottom', targetHandle: 'target-top' };
+  }
+  return { sourceHandle: 'source-top', targetHandle: 'target-bottom' };
+}
+
 export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
   const roots = input.nodes.filter((n) => n.parent_id === null);
   if (roots.length !== 1) {
@@ -65,8 +86,8 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir: 'LR',
-    nodesep: 24,
-    ranksep: 88,
+    nodesep: 36,
+    ranksep: 156,
     marginx: 24,
     marginy: 24,
   });
@@ -164,28 +185,44 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
     };
   });
 
+  const nodePosById = new Map(flowNodes.map((n) => [n.id, n.position]));
+
   const crossEdges: Edge[] = (input.links ?? [])
     .filter((link) => !treeEdgePairs.has(`${link.from_node}->${link.to_node}`))
-    .map((link) => ({
-      id: `link-${link.id}`,
-      source: link.from_node,
-      target: link.to_node,
-      label: link.label,
-      type: 'default',
-      data: { linkId: link.id, isCrossLink: true },
-      style: {
-        stroke: 'var(--color-primary-500)',
-        strokeWidth: 1.5,
-        strokeDasharray: '6 4',
-      },
-      labelStyle: {
-        fill: 'var(--color-text-secondary)',
-        fontSize: 11,
-        fontWeight: 500,
-      },
-      labelBgPadding: [6, 3] as [number, number],
-      labelBgBorderRadius: 6,
-    }));
+    .map((link) => {
+      const handles = computeCrossEdgeHandles(
+        nodePosById.get(link.from_node),
+        nodePosById.get(link.to_node),
+      );
+      return {
+        id: `link-${link.id}`,
+        source: link.from_node,
+        target: link.to_node,
+        sourceHandle: handles.sourceHandle,
+        targetHandle: handles.targetHandle,
+        label: link.label,
+        type: 'default',
+        data: { linkId: link.id, isCrossLink: true },
+        style: {
+          stroke: 'var(--color-primary-500)',
+          strokeWidth: 1.5,
+          strokeDasharray: '6 4',
+        },
+        labelStyle: {
+          fill: 'var(--color-text-primary)',
+          fontSize: 11,
+          fontWeight: 500,
+        },
+        labelBgStyle: {
+          fill: 'var(--color-bg-surface)',
+          stroke: 'var(--color-border-default)',
+          strokeWidth: 1,
+          fillOpacity: 0.96,
+        },
+        labelBgPadding: [8, 4] as [number, number],
+        labelBgBorderRadius: 6,
+      };
+    });
 
   return {
     nodes: flowNodes,
