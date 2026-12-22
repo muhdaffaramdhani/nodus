@@ -19,9 +19,5 @@ data
 **/data
 *.log
 *.pem
-AGENTS.md
-GEMINI.md
-ai
-.agent
 test-docs
 docs/screenshots

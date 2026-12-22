@@ -5,9 +5,5 @@ node_modules
 .vercel
 data/
 test-docs/
-ai/
-.agent/
-AGENTS.md
-GEMINI.md
 apps/web/dist
 *.tsbuildinfo
