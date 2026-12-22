@@ -11,6 +11,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
   ShieldAlert,
   Users,
   XCircle,
@@ -25,8 +26,24 @@ import {
   createAdminAllowlistEntry,
   getAdminUsageSummary,
   listAdminAllowlist,
+  resetAdminQuota,
   updateAdminAllowlistEntry,
 } from '@/lib/api';
+
+const ACTION_LABELS: Record<string, string> = {
+  process_document_step: 'Proses Dokumen (AI)',
+  merge_step: 'Gabung Peta (AI)',
+  quiz: 'Buat Kuis (AI)',
+  extract_map: 'Ekstrak Peta (AI)',
+  merge_map: 'Gabung Peta Penuh (AI)',
+  quota_upload: 'Jatah Unggah Terpakai',
+  quota_quiz: 'Jatah Kuis Terpakai',
+  doc_retry: 'Coba Ulang Dokumen Gagal',
+};
+
+function formatActionLabel(action: string): string {
+  return ACTION_LABELS[action] ?? action;
+}
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 
@@ -66,11 +83,16 @@ function RolePill({ role }: { role: AllowlistRole }) {
 }
 
 export function AdminPage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [entries, setEntries] = useState<AllowlistEntry[]>([]);
   const [usage, setUsage] = useState<AdminUsageSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [quotaFeedback, setQuotaFeedback] = useState<string | null>(null);
+  const [pendingQuotaReset, setPendingQuotaReset] = useState<
+    { scope: 'all' } | { scope: 'user'; email: string } | null
+  >(null);
+  const [resettingQuota, setResettingQuota] = useState(false);
 
   // Dialog tambah email
   const [addOpen, setAddOpen] = useState(false);
@@ -262,6 +284,33 @@ export function AdminPage() {
     await applyEditPatch(editTarget, patch);
   };
 
+  const handleConfirmQuotaReset = async () => {
+    if (!pendingQuotaReset) {
+      return;
+    }
+    setResettingQuota(true);
+    setQuotaFeedback(null);
+    try {
+      const res = await resetAdminQuota(pendingQuotaReset);
+      setPendingQuotaReset(null);
+      setQuotaFeedback(
+        res.scope === 'all'
+          ? `Kuota harian seluruh akun berhasil direset (${res.reset_count} catatan jatah hari ini dikembalikan).`
+          : `Kuota harian untuk ${res.email ?? ''} berhasil direset (${res.reset_count} catatan jatah hari ini dikembalikan).`,
+      );
+      await Promise.all([loadData(), refreshUser()]);
+    } catch (err) {
+      setPendingQuotaReset(null);
+      setError(err instanceof Error ? err.message : 'Gagal mereset kuota.');
+    } finally {
+      setResettingQuota(false);
+    }
+  };
+
+  const accountUsageByEmail = new Map(
+    (usage?.by_account ?? []).map((acc) => [acc.email.toLowerCase(), acc]),
+  );
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <AppHeader />
@@ -273,11 +322,40 @@ export function AdminPage() {
               Kelola daftar akses (allowlist), kuota harian, dan ringkasan pemakaian AI.
             </p>
           </div>
-          <Button type="button" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" aria-hidden="true" />
-            <span>Tambah Email</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setPendingQuotaReset({ scope: 'all' })}
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              <span>Reset Semua Kuota</span>
+            </Button>
+            <Button type="button" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              <span>Tambah Email</span>
+            </Button>
+          </div>
         </div>
+
+        {quotaFeedback ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-xl border border-success-border bg-success-bg px-4 py-3 text-sm text-success-fg"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              <span>{quotaFeedback}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuotaFeedback(null)}
+              className="text-xs font-medium underline hover:opacity-80"
+            >
+              Tutup
+            </button>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface py-16 text-sm text-muted-foreground">
@@ -329,27 +407,40 @@ export function AdminPage() {
             </section>
 
             {usage && usage.by_action.length > 0 ? (
-              <section
-                aria-label="Rincian pemakaian per aksi"
-                className="flex flex-wrap gap-2 rounded-xl border border-border bg-surface p-4"
-              >
-                {usage.by_action.map((item) => (
-                  <div
-                    key={item.action}
-                    className="rounded-lg border border-border bg-subtle px-3 py-2 text-xs"
-                  >
-                    <span className="font-semibold text-foreground">{item.action}:</span>{' '}
-                    <span className="text-muted-foreground">
-                      {item.count}x ({item.tokens_in.toLocaleString('id-ID')} in /{' '}
-                      {item.tokens_out.toLocaleString('id-ID')} out)
-                    </span>
-                  </div>
-                ))}
+              <section aria-label="Rincian pemakaian per aksi" className="flex flex-col gap-3">
+                <h2 className="font-display text-base font-semibold">Rincian Pemakaian per Aksi</h2>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {usage.by_action.map((item) => (
+                    <div
+                      key={item.action}
+                      className="flex flex-col gap-1 rounded-xl border border-border bg-surface p-4"
+                    >
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {formatActionLabel(item.action)}
+                      </span>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-display text-xl font-bold tabular-nums text-foreground">
+                          {item.count.toLocaleString('id-ID')}×
+                        </span>
+                        {item.tokens_in > 0 || item.tokens_out > 0 ? (
+                          <span className="text-xs tabular-nums text-muted-foreground">
+                            {item.tokens_in.toLocaleString('id-ID')} in /{' '}
+                            {item.tokens_out.toLocaleString('id-ID')} out
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Penanda kuota</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </section>
             ) : null}
 
             <section aria-label="Daftar allowlist" className="flex flex-col gap-3">
-              <h2 className="font-display text-lg font-semibold">Daftar Allowlist</h2>
+              <h2 className="font-display text-lg font-semibold">
+                Daftar Allowlist &amp; Pemakaian Akun
+              </h2>
 
               {entries.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-surface px-4 py-12 text-center">
@@ -370,77 +461,133 @@ export function AdminPage() {
                         <tr>
                           <th className="px-4 py-3 font-semibold">Email</th>
                           <th className="px-4 py-3 font-semibold">Role</th>
-                          <th className="px-4 py-3 font-semibold">Kuota Unggah</th>
-                          <th className="px-4 py-3 font-semibold">Kuota Kuis</th>
+                          <th className="px-4 py-3 font-semibold">Unggah Hari Ini</th>
+                          <th className="px-4 py-3 font-semibold">Kuis Hari Ini</th>
+                          <th className="px-4 py-3 font-semibold">Total AI &amp; Token</th>
                           <th className="px-4 py-3 font-semibold">Status</th>
                           <th className="px-4 py-3 text-right font-semibold">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {entries.map((entry) => (
-                          <tr key={entry.email} className="hover:bg-subtle/60">
-                            <td className="px-4 py-3 font-medium text-foreground">{entry.email}</td>
-                            <td className="px-4 py-3">
-                              <RolePill role={entry.role} />
-                            </td>
-                            <td className="px-4 py-3 text-muted-foreground">
-                              {entry.daily_upload_quota}/hari
-                            </td>
-                            <td className="px-4 py-3 text-muted-foreground">
-                              {entry.daily_quiz_quota}/hari
-                            </td>
-                            <td className="px-4 py-3">
-                              <StatusPill active={entry.active} />
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => openEditDialog(entry)}
-                              >
-                                <Pencil className="size-3.5" aria-hidden="true" />
-                                <span>Ubah</span>
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
+                        {entries.map((entry) => {
+                          const acc = accountUsageByEmail.get(entry.email.toLowerCase());
+                          return (
+                            <tr key={entry.email} className="hover:bg-subtle/60">
+                              <td className="px-4 py-3 font-medium text-foreground">
+                                {entry.email}
+                              </td>
+                              <td className="px-4 py-3">
+                                <RolePill role={entry.role} />
+                              </td>
+                              <td className="px-4 py-3 tabular-nums text-muted-foreground">
+                                <span className="font-semibold text-foreground">
+                                  {acc?.today_upload_used ?? 0}
+                                </span>{' '}
+                                / {entry.daily_upload_quota}
+                              </td>
+                              <td className="px-4 py-3 tabular-nums text-muted-foreground">
+                                <span className="font-semibold text-foreground">
+                                  {acc?.today_quiz_used ?? 0}
+                                </span>{' '}
+                                / {entry.daily_quiz_quota}
+                              </td>
+                              <td className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
+                                <span className="font-semibold text-foreground">
+                                  {acc?.total_llm_calls ?? 0}×
+                                </span>{' '}
+                                ({(acc?.total_tokens_in ?? 0).toLocaleString('id-ID')} in /{' '}
+                                {(acc?.total_tokens_out ?? 0).toLocaleString('id-ID')} out)
+                              </td>
+                              <td className="px-4 py-3">
+                                <StatusPill active={entry.active} />
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="inline-flex items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() =>
+                                      setPendingQuotaReset({ scope: 'user', email: entry.email })
+                                    }
+                                    title={`Reset kuota hari ini untuk ${entry.email}`}
+                                  >
+                                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                                    <span>Reset Kuota</span>
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => openEditDialog(entry)}
+                                  >
+                                    <Pencil className="size-3.5" aria-hidden="true" />
+                                    <span>Ubah</span>
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
 
                   {/* Daftar kartu mobile */}
                   <ul className="flex flex-col gap-3 md:hidden">
-                    {entries.map((entry) => (
-                      <li
-                        key={entry.email}
-                        className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="break-all text-sm font-semibold text-foreground">
-                            {entry.email}
-                          </span>
-                          <StatusPill active={entry.active} />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <RolePill role={entry.role} />
-                          <span>Unggah: {entry.daily_upload_quota}/hari</span>
-                          <span>&bull;</span>
-                          <span>Kuis: {entry.daily_quiz_quota}/hari</span>
-                        </div>
-                        <div className="flex justify-end">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => openEditDialog(entry)}
-                          >
-                            <Pencil className="size-3.5" aria-hidden="true" />
-                            <span>Ubah</span>
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
+                    {entries.map((entry) => {
+                      const acc = accountUsageByEmail.get(entry.email.toLowerCase());
+                      return (
+                        <li
+                          key={entry.email}
+                          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="break-all text-sm font-semibold text-foreground">
+                              {entry.email}
+                            </span>
+                            <StatusPill active={entry.active} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">
+                            <RolePill role={entry.role} />
+                            <span>
+                              Unggah: {acc?.today_upload_used ?? 0}/{entry.daily_upload_quota}
+                            </span>
+                            <span>&bull;</span>
+                            <span>
+                              Kuis: {acc?.today_quiz_used ?? 0}/{entry.daily_quiz_quota}
+                            </span>
+                          </div>
+                          <p className="text-xs tabular-nums text-muted-foreground">
+                            Total AI: {acc?.total_llm_calls ?? 0}× (
+                            {(acc?.total_tokens_in ?? 0).toLocaleString('id-ID')} in /{' '}
+                            {(acc?.total_tokens_out ?? 0).toLocaleString('id-ID')} out)
+                          </p>
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                setPendingQuotaReset({ scope: 'user', email: entry.email })
+                              }
+                            >
+                              <RotateCcw className="size-3.5" aria-hidden="true" />
+                              <span>Reset Kuota</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openEditDialog(entry)}
+                            >
+                              <Pencil className="size-3.5" aria-hidden="true" />
+                              <span>Ubah</span>
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </>
               )}
@@ -632,6 +779,52 @@ export function AdminPage() {
                 onClick={() => void applyEditPatch(pendingConfirm.target, pendingConfirm.patch)}
               >
                 {submittingEdit ? 'Memproses...' : 'Ya, Terapkan'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+
+      {/* Dialog konfirmasi reset kuota */}
+      <Dialog
+        open={Boolean(pendingQuotaReset)}
+        onClose={() => setPendingQuotaReset(null)}
+        title="Konfirmasi Reset Kuota Harian"
+      >
+        {pendingQuotaReset ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-foreground">
+              {pendingQuotaReset.scope === 'all' ? (
+                <>
+                  Apakah Anda yakin ingin mereset kuota unggah dan kuis hari ini untuk{' '}
+                  <span className="font-semibold">semua akun</span>?
+                </>
+              ) : (
+                <>
+                  Apakah Anda yakin ingin mereset kuota unggah dan kuis hari ini untuk{' '}
+                  <span className="font-semibold">{pendingQuotaReset.email}</span>?
+                </>
+              )}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Riwayat pemakaian token AI tetap tersimpan; hanya penanda jatah kuota hari ini yang
+              dikembalikan.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={resettingQuota}
+                onClick={() => setPendingQuotaReset(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                disabled={resettingQuota}
+                onClick={() => void handleConfirmQuotaReset()}
+              >
+                {resettingQuota ? 'Mereset...' : 'Ya, Reset Kuota'}
               </Button>
             </div>
           </div>

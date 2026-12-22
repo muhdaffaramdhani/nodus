@@ -3,17 +3,23 @@ import {
   allowlistEntrySchema,
   allowlistListResponseSchema,
   createAllowlistEntrySchema,
+  resetQuotaRequestSchema,
+  resetQuotaResponseSchema,
   updateAllowlistEntrySchema,
 } from '@nodus/shared';
 import { Hono } from 'hono';
 import type { AppEnv } from '../config/env.js';
 import type { DatabaseContext } from '../db/index.js';
+import { fetchSupabaseAdminUserMaps } from '../lib/supabase-admin-users.js';
 import { requireAdmin, type AppVariables } from '../middleware/auth.js';
 import {
   AllowlistError,
   createAllowlistEntry,
+  getAllowlistByEmail,
   getUsageSummary,
   listAllowlistEntries,
+  normalizeEmail,
+  resetDailyQuota,
   updateAllowlistEntrySafe,
 } from '../repositories/index.js';
 
@@ -83,8 +89,70 @@ export function createAdminRouter({ db, env }: AdminRouterDeps) {
   });
 
   router.get('/usage', async (c) => {
-    const summary = await getUsageSummary(db.db, env.QUOTA_TIMEZONE);
+    const { userIdToEmail } = await fetchSupabaseAdminUserMaps(env);
+    const summary = await getUsageSummary(db.db, env.QUOTA_TIMEZONE, userIdToEmail);
     return c.json(adminUsageSummarySchema.parse(summary));
+  });
+
+  router.post('/quota/reset', async (c) => {
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json({ error: 'Payload JSON tidak valid' }, 400);
+    }
+
+    const parsed = resetQuotaRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Data tidak valid' }, 400);
+    }
+
+    if (parsed.data.scope === 'all') {
+      const resetCount = await resetDailyQuota(db.db, env.QUOTA_TIMEZONE, { scope: 'all' });
+      return c.json(
+        resetQuotaResponseSchema.parse({
+          reset_count: resetCount,
+          scope: 'all',
+          email: null,
+        }),
+      );
+    }
+
+    const targetEmail = normalizeEmail(parsed.data.email ?? '');
+    const entry = await getAllowlistByEmail(db.db, targetEmail);
+    if (!entry) {
+      return c.json({ error: 'Email tidak ditemukan di allowlist.' }, 404);
+    }
+
+    let userId: string | undefined;
+    if (env.APP_MODE === 'local') {
+      userId = 'local';
+    } else {
+      const { emailToUserId } = await fetchSupabaseAdminUserMaps(env);
+      userId = emailToUserId.get(targetEmail);
+    }
+
+    if (!userId) {
+      return c.json(
+        resetQuotaResponseSchema.parse({
+          reset_count: 0,
+          scope: 'user',
+          email: targetEmail,
+        }),
+      );
+    }
+
+    const resetCount = await resetDailyQuota(db.db, env.QUOTA_TIMEZONE, {
+      scope: 'user',
+      userId,
+    });
+    return c.json(
+      resetQuotaResponseSchema.parse({
+        reset_count: resetCount,
+        scope: 'user',
+        email: targetEmail,
+      }),
+    );
   });
 
   return router;
