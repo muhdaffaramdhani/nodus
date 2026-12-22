@@ -16,6 +16,7 @@ build/
 coverage/
 .vercel/
 .turbo/
+*.tsbuildinfo
 
 # --- Sistem & editor ---
 .DS_Store
