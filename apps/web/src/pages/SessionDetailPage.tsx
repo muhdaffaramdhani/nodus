@@ -1057,8 +1057,8 @@ export function SessionDetailPage() {
                 onDeleteLink={(linkId) => void handleDeleteLink(linkId)}
               />
               {!draftDismissed ? (
-                <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
-                  <div className="pointer-events-auto w-full max-w-[776px]">
+                <div className="pointer-events-none absolute inset-x-3 bottom-14 z-10 flex justify-center md:right-auto md:bottom-3 md:left-3">
+                  <div className="pointer-events-auto w-full max-w-[460px]">
                     <DraftBanner
                       onDismiss={() => {
                         if (sessionId) {
