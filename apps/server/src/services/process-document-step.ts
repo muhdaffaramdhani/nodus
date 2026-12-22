@@ -27,6 +27,7 @@ import {
   type MultimodalPageImage,
 } from '../extractors/index.js';
 import { PdfjsPageRenderer, type PdfPageRenderer } from '../extractors/pdf-renderer.js';
+import { tryExtractPdfText } from '../extractors/pdf-text.js';
 import {
   LlmValidationError,
   buildExtractContinuationPrompt,
@@ -299,22 +300,47 @@ export async function processDocumentStep(params: {
         pageCount = 1;
         totalChunks = 1;
       } else if (doc.file_type === 'pdf') {
-        sourceKind = 'pdf';
         validatePdfForMultimodal(doc.id, bytes, env.MAX_UPLOAD_PAGES);
-        pageCount = countPdfPages(bytes);
-        pdfBatches = [];
-        for (let start = 1; start <= pageCount; start += PDF_PAGES_PER_BATCH) {
-          pdfBatches.push({
-            startPage: start,
-            endPage: Math.min(pageCount, start + PDF_PAGES_PER_BATCH - 1),
-          });
-        }
-        totalChunks = pdfBatches.length;
-        if (totalChunks > env.MAX_CHUNKS_PER_DOCUMENT) {
-          throw new ProcessStepError(
-            422,
-            `Jumlah batch halaman PDF (${totalChunks}) melebihi batas maksimal ${env.MAX_CHUNKS_PER_DOCUMENT}.`,
+        const pdfText = params.pdfRenderer
+          ? null
+          : await tryExtractPdfText(bytes, {
+              maxPages: env.MAX_UPLOAD_PAGES,
+              chunkTargetChars: env.CHUNK_TARGET_CHARS,
+              charsPerPage: env.CHARS_PER_PAGE,
+            });
+
+        if (pdfText) {
+          sourceKind = 'text';
+          pageCount = pdfText.pageCount;
+          totalChunks = pdfText.chunks.length;
+          if (totalChunks > env.MAX_CHUNKS_PER_DOCUMENT) {
+            throw new ProcessStepError(
+              422,
+              `Jumlah bagian dokumen (${totalChunks}) melebihi batas maksimal ${env.MAX_CHUNKS_PER_DOCUMENT} bagian.`,
+            );
+          }
+          chunksStoragePath = buildChunksArtifactPath(doc.storage_path);
+          await storage.put(
+            chunksStoragePath,
+            new TextEncoder().encode(JSON.stringify(pdfText.chunks)),
           );
+        } else {
+          sourceKind = 'pdf';
+          pageCount = countPdfPages(bytes);
+          pdfBatches = [];
+          for (let start = 1; start <= pageCount; start += PDF_PAGES_PER_BATCH) {
+            pdfBatches.push({
+              startPage: start,
+              endPage: Math.min(pageCount, start + PDF_PAGES_PER_BATCH - 1),
+            });
+          }
+          totalChunks = pdfBatches.length;
+          if (totalChunks > env.MAX_CHUNKS_PER_DOCUMENT) {
+            throw new ProcessStepError(
+              422,
+              `Jumlah batch halaman PDF (${totalChunks}) melebihi batas maksimal ${env.MAX_CHUNKS_PER_DOCUMENT}.`,
+            );
+          }
         }
       } else {
         throw new ProcessStepError(422, `Tipe berkas tidak didukung: ${doc.file_type}`);
