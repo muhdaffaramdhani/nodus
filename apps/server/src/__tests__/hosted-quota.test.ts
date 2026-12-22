@@ -363,5 +363,35 @@ describe('HostedQuotaPolicy, timezone reset, concurrency, & retry limit (Task 6.
     expect(await localQuota.checkDocumentProcessRetry('local', 'doc-1', true)).toEqual({
       allowed: true,
     });
+    const localSummary = await localQuota.getDailyQuotaSummary('local');
+    expect(localSummary.unlimited).toBe(true);
+  });
+
+  it('mengembalikan ringkasan kuota harian untuk hosted user', async () => {
+    await dbCtx.db.insert(allowlist).values({
+      email: 'ringkas@example.com',
+      role: 'user',
+      active: true,
+      daily_upload_quota: 5,
+      daily_quiz_quota: 8,
+    });
+
+    const now = new Date('2026-12-22T05:00:00.000Z');
+    const policy = new HostedQuotaPolicy({
+      db: dbCtx.db,
+      timeZone: 'Asia/Jakarta',
+      maxDocumentRetriesPerDay: 3,
+      nowFn: () => now,
+    });
+
+    await policy.checkAndConsume('user-ringkas', 'upload', 'ringkas@example.com');
+    await policy.checkAndConsume('user-ringkas', 'quiz', 'ringkas@example.com');
+    await policy.checkAndConsume('user-ringkas', 'quiz', 'ringkas@example.com');
+
+    const summary = await policy.getDailyQuotaSummary('user-ringkas', 'ringkas@example.com');
+    expect(summary.unlimited).toBe(false);
+    expect(summary.timeZone).toBe('Asia/Jakarta');
+    expect(summary.upload).toEqual({ used: 1, limit: 5, remaining: 4 });
+    expect(summary.quiz).toEqual({ used: 2, limit: 8, remaining: 6 });
   });
 });

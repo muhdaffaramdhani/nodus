@@ -12,6 +12,7 @@ import {
   importSessionFromJsonInTransaction,
   listDocumentsBySession,
   listLinksBySession,
+  listNodeSourcesBySession,
   listNodesBySession,
   listPendingUploadsBySession,
   listSessionsWithStats,
@@ -105,11 +106,32 @@ export function createSessionsRouter({ db, storage }: SessionsRouterDeps) {
     if (!session) {
       return c.json({ error: 'Sesi tidak ditemukan' }, 404);
     }
-    const [nodes, links] = await Promise.all([
+    const [nodes, links, nodeSources] = await Promise.all([
       listNodesBySession(userId, db.db, sessionId),
       listLinksBySession(userId, db.db, sessionId),
+      listNodeSourcesBySession(userId, db.db, sessionId),
     ]);
-    return c.json({ nodes, links });
+    const sourceDocIdsByNode = new Map<string, Set<string>>();
+    for (const src of nodeSources) {
+      let set = sourceDocIdsByNode.get(src.node_id);
+      if (!set) {
+        set = new Set<string>();
+        sourceDocIdsByNode.set(src.node_id, set);
+      }
+      set.add(src.document_id);
+    }
+    const enrichedNodes = nodes.map((node) => {
+      const set = sourceDocIdsByNode.get(node.id);
+      const docIds = set ? new Set(set) : new Set<string>();
+      if (node.source_doc_id) {
+        docIds.add(node.source_doc_id);
+      }
+      return {
+        ...node,
+        source_doc_ids: Array.from(docIds),
+      };
+    });
+    return c.json({ nodes: enrichedNodes, links });
   });
 
   router.patch('/:sessionId', async (c) => {

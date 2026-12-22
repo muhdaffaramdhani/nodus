@@ -4,6 +4,7 @@ import type { AppDatabase } from '../db/index.js';
 import { allowlist, usageLog } from '../db/schema.js';
 import { formatQuotaResetTime, getQuotaDayBounds } from '../lib/quota-timezone.js';
 import { normalizeEmail } from '../repositories/allowlist-repository.js';
+import type { DailyQuotaSummary } from '@nodus/shared';
 import type { QuotaAction, QuotaCheckResult, QuotaPolicy } from './types.js';
 
 export interface HostedQuotaPolicyOptions {
@@ -198,5 +199,69 @@ export class HostedQuotaPolicy implements QuotaPolicy {
         remaining: Math.max(0, this.maxDocumentRetriesPerDay - usedRetries - 1),
       };
     });
+  }
+
+  async getDailyQuotaSummary(userId: string, email?: string): Promise<DailyQuotaSummary> {
+    const now = this.nowFn();
+    const { startOfDay, nextReset } = getQuotaDayBounds(now, this.timeZone);
+    const normalizedEmail = email ? normalizeEmail(email) : '';
+
+    if (!normalizedEmail) {
+      return {
+        unlimited: false,
+        timeZone: this.timeZone,
+        resetAt: nextReset.toISOString(),
+        upload: { used: 0, limit: 0, remaining: 0 },
+        quiz: { used: 0, limit: 0, remaining: 0 },
+      };
+    }
+
+    const [allowlistRows, uploadRows, quizRows] = await Promise.all([
+      this.db.select().from(allowlist).where(eq(allowlist.email, normalizedEmail)).limit(1),
+      this.db
+        .select({ total: count() })
+        .from(usageLog)
+        .where(
+          and(
+            eq(usageLog.user_id, userId),
+            eq(usageLog.action, QUOTA_USAGE_ACTION.upload),
+            gte(usageLog.created_at, startOfDay),
+            isNull(usageLog.refunded_at),
+          ),
+        ),
+      this.db
+        .select({ total: count() })
+        .from(usageLog)
+        .where(
+          and(
+            eq(usageLog.user_id, userId),
+            eq(usageLog.action, QUOTA_USAGE_ACTION.quiz),
+            gte(usageLog.created_at, startOfDay),
+            isNull(usageLog.refunded_at),
+          ),
+        ),
+    ]);
+
+    const entry = allowlistRows[0];
+    const uploadLimit = entry?.active ? entry.daily_upload_quota : 0;
+    const quizLimit = entry?.active ? entry.daily_quiz_quota : 0;
+    const uploadUsed = Number(uploadRows[0]?.total ?? 0);
+    const quizUsed = Number(quizRows[0]?.total ?? 0);
+
+    return {
+      unlimited: false,
+      timeZone: this.timeZone,
+      resetAt: nextReset.toISOString(),
+      upload: {
+        used: uploadUsed,
+        limit: uploadLimit,
+        remaining: Math.max(0, uploadLimit - uploadUsed),
+      },
+      quiz: {
+        used: quizUsed,
+        limit: quizLimit,
+        remaining: Math.max(0, quizLimit - quizUsed),
+      },
+    };
   }
 }

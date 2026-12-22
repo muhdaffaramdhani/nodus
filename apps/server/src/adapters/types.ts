@@ -1,3 +1,5 @@
+import type { DailyQuotaSummary } from '@nodus/shared';
+
 export type UserRole = 'user' | 'admin';
 
 export interface AuthContext {
@@ -40,6 +42,7 @@ export interface QuotaPolicy {
     isRetry: boolean,
     email?: string,
   ): Promise<QuotaCheckResult>;
+  getDailyQuotaSummary?(userId: string, email?: string): Promise<DailyQuotaSummary>;
 }
 
 export interface ModeAdapters {

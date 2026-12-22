@@ -35,6 +35,8 @@ export interface DocumentListProps {
   onDelete: (documentId: string) => Promise<void>;
   onResume?: (documentId: string) => void;
   activeDocIds?: ReadonlySet<string>;
+  selectedDocId?: string | null;
+  onSelectDoc?: (documentId: string) => void;
   compact?: boolean;
 }
 
@@ -43,6 +45,8 @@ export function DocumentList({
   onDelete,
   onResume,
   activeDocIds,
+  selectedDocId = null,
+  onSelectDoc,
   compact = false,
 }: DocumentListProps) {
   if (documents.length === 0) {
@@ -60,12 +64,39 @@ export function DocumentList({
         const effectiveStatus = isActive ? 'processing' : doc.status;
         const meta = STATUS_META[effectiveStatus] ?? STATUS_META.uploaded;
         const StatusIcon = meta.Icon;
+        const isSelected = selectedDocId === doc.id;
+        const isSelectable = Boolean(onSelectDoc && effectiveStatus === 'ready');
 
         return (
           <li
             key={doc.id}
+            role={isSelectable ? 'button' : undefined}
+            tabIndex={isSelectable ? 0 : undefined}
+            aria-pressed={isSelectable ? isSelected : undefined}
+            title={
+              isSelectable
+                ? isSelected
+                  ? 'Klik untuk menampilkan semua simpul'
+                  : 'Klik untuk menyorot simpul dari dokumen ini'
+                : undefined
+            }
+            onClick={() => {
+              if (isSelectable) {
+                onSelectDoc?.(doc.id);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (isSelectable && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onSelectDoc?.(doc.id);
+              }
+            }}
             className={cn(
-              'flex flex-col gap-2 rounded-lg border border-border bg-surface shadow-sm',
+              'flex flex-col gap-2 rounded-lg border bg-surface shadow-sm transition-colors',
+              isSelected
+                ? 'border-2 border-primary bg-primary-soft-bg/25 ring-2 ring-primary/20'
+                : 'border-border',
+              isSelectable && 'cursor-pointer hover:border-primary/60',
               compact ? 'p-3' : 'p-4',
             )}
           >
@@ -97,7 +128,10 @@ export function DocumentList({
                 disabled={effectiveStatus === 'processing'}
                 title={effectiveStatus === 'processing' ? 'Sedang diproses' : undefined}
                 aria-label={`Hapus ${doc.file_name}`}
-                onClick={() => void onDelete(doc.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onDelete(doc.id);
+                }}
               >
                 <Trash2 className="size-4 text-muted-foreground hover:text-danger-fg" />
               </Button>
@@ -127,7 +161,10 @@ export function DocumentList({
                   variant="secondary"
                   size="sm"
                   className="h-7 px-2.5 text-xs"
-                  onClick={() => onResume(doc.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onResume(doc.id);
+                  }}
                 >
                   <Play className="size-3" aria-hidden="true" />
                   <span>{doc.status === 'failed' ? 'Coba lagi' : 'Lanjutkan'}</span>

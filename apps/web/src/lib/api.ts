@@ -408,6 +408,7 @@ export interface MapNodeItem {
   detail: string;
   level: number;
   source_doc_id: string | null;
+  source_doc_ids?: string[];
   source_page: number | null;
   edited_by_user: boolean;
   pos_x: number;

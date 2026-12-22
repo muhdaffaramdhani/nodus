@@ -113,6 +113,11 @@
   }
 }
 
+.react-flow {
+  --xy-background-color: var(--color-bg-page);
+  background-color: var(--color-bg-page);
+}
+
 .react-flow__controls {
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
