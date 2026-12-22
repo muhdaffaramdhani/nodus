@@ -135,7 +135,7 @@ export function ImportMapDialog({ open, onClose, onImported }: ImportMapDialogPr
         {error ? (
           <div
             role="alert"
-            className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-danger-fg"
           >
             {error}
           </div>

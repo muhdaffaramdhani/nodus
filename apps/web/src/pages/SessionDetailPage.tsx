@@ -39,6 +39,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { FlashcardDialog } from '@/components/flashcards/FlashcardDialog';
 import { MergePreviewDialog } from '@/components/merge/MergePreviewDialog';
+import { SplitSessionDialog } from '@/components/merge/SplitSessionDialog';
 import { QuizHistoryDialog } from '@/components/quiz/QuizHistoryDialog';
 import { QuizSetupDialog } from '@/components/quiz/QuizSetupDialog';
 import { DraftBanner } from '@/components/workspace/DraftBanner';
@@ -84,6 +85,7 @@ export function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const highlightAttemptId = searchParams.get('highlightAttempt');
+  const autoProcessDocId = searchParams.get('autoProcess');
   const navigate = useNavigate();
   const [session, setSession] = useState<SessionItem | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -94,7 +96,21 @@ export function SessionDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [docsSheetOpen, setDocsSheetOpen] = useState(false);
-  const [draftDismissed, setDraftDismissed] = useState(false);
+  const [draftDismissed, setDraftDismissed] = useState<boolean>(() => {
+    if (!sessionId || typeof window === 'undefined') {
+      return false;
+    }
+    try {
+      return window.localStorage.getItem(`nodus:draft-dismissed:${sessionId}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [splitTarget, setSplitTarget] = useState<{
+    documentId: string;
+    fileName: string;
+    suggestedTitle: string;
+  } | null>(null);
   const [quizSetupOpen, setQuizSetupOpen] = useState(false);
   const [quizHistoryOpen, setQuizHistoryOpen] = useState(false);
   const [flashcardsOpen, setFlashcardsOpen] = useState(false);
@@ -143,6 +159,15 @@ export function SessionDetailPage() {
 
   useEffect(() => {
     setHistorySession(sessionId ?? null);
+    if (!sessionId || typeof window === 'undefined') {
+      setDraftDismissed(false);
+      return;
+    }
+    try {
+      setDraftDismissed(window.localStorage.getItem(`nodus:draft-dismissed:${sessionId}`) === '1');
+    } catch {
+      setDraftDismissed(false);
+    }
   }, [sessionId, setHistorySession]);
 
   const loadData = useCallback(async () => {
@@ -154,7 +179,7 @@ export function SessionDetailPage() {
     setError(null);
     setSelectedNodeId(null);
     setMapData(null);
-    setDraftDismissed(false);
+    setDocuments([]);
 
     try {
       const [sess, docsRes, mapRes, draftsRes] = await Promise.all([
@@ -319,7 +344,22 @@ export function SessionDetailPage() {
             }
             setDocuments((prev) => prev.map((d) => (d.id === docId ? stepRes.document : d)));
             if (stepRes.done) {
+              if (stepRes.mode === 'extract' || (stepRes.operations_count ?? 0) > 0) {
+                try {
+                  window.localStorage.removeItem(`nodus:draft-dismissed:${sessionId}`);
+                } catch {
+                  // abaikan jika storage tidak tersedia
+                }
+                setDraftDismissed(false);
+              }
               await loadData();
+              if (stepRes.mode === 'merge' && (stepRes.operations_count ?? 0) === 0) {
+                setSplitTarget({
+                  documentId: docId,
+                  fileName: stepRes.document.file_name,
+                  suggestedTitle: stepRes.suggested_session_title ?? 'Sesi Belajar Baru',
+                });
+              }
               break;
             }
             expected = stepRes.completed_chunks;
@@ -347,6 +387,32 @@ export function SessionDetailPage() {
     },
     [sessionId, documents, loadData],
   );
+
+  useEffect(() => {
+    if (loading || !sessionId || !autoProcessDocId) {
+      return;
+    }
+    const targetDoc = documents.find(
+      (d) => d.id === autoProcessDocId && d.session_id === sessionId,
+    );
+    if (!targetDoc) {
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('autoProcess');
+    setSearchParams(next, { replace: true });
+    if (targetDoc.status === 'uploaded' || targetDoc.status === 'failed') {
+      void runDocumentProcessLoop(targetDoc.id, targetDoc.completed_chunks ?? 0);
+    }
+  }, [
+    loading,
+    sessionId,
+    autoProcessDocId,
+    documents,
+    searchParams,
+    setSearchParams,
+    runDocumentProcessLoop,
+  ]);
 
   const handleUpload = async (file: File) => {
     if (!sessionId) {
@@ -750,6 +816,14 @@ export function SessionDetailPage() {
   const handleMergeApplied = useCallback(
     (result: ApplyMergeResponse) => {
       setMergeDialogOpen(false);
+      if (sessionId) {
+        try {
+          window.localStorage.removeItem(`nodus:draft-dismissed:${sessionId}`);
+        } catch {
+          // abaikan jika storage tidak tersedia
+        }
+        setDraftDismissed(false);
+      }
       if (result.created_node_ids.length > 0 && sessionId) {
         setNewNodeIds((prev) => {
           const merged = [...new Set([...prev, ...result.created_node_ids])];
@@ -775,9 +849,9 @@ export function SessionDetailPage() {
 
   return (
     <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
-      <AppHeader />
+      <AppHeader fullWidth />
 
-      <div className="bg-surface border-border flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">
+      <div className="bg-surface border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link
             to="/sessions"
@@ -792,7 +866,7 @@ export function SessionDetailPage() {
           </h1>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {activeDraft ? (
             <Button
               type="button"
@@ -866,7 +940,7 @@ export function SessionDetailPage() {
       {historySyncError ? (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-between gap-3 border-b border-red-300 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-danger-border bg-danger-bg px-4 py-2 text-xs text-danger-fg"
         >
           <span>{historySyncError}</span>
           {historyPendingRetry ? (
@@ -945,13 +1019,13 @@ export function SessionDetailPage() {
                 newNodeIds={newNodeIds}
                 onClearNewBadges={handleClearNewBadges}
                 editMode={editMode}
-                onNodeDragStop={(nodeId, pos) => void handleNodeDragStop(nodeId, pos)}
-                onConnectNodes={(fromId, toId) => setLinkDraft({ fromId, toId })}
-                onDeleteLink={(linkId) => void handleDeleteLink(linkId)}
-              />
-              {editMode ? (
-                <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
-                  <div className="pointer-events-auto">
+                canUndo={historyPast.length > 0}
+                canRedo={historyFuture.length > 0}
+                isHistorySyncing={isHistorySyncing}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                editToolbar={
+                  editMode ? (
                     <EditToolbar
                       selectedNode={selectedNode}
                       totalNodesCount={mapData.nodes.length}
@@ -976,13 +1050,27 @@ export function SessionDetailPage() {
                       onResetLayout={() => setResetLayoutOpen(true)}
                       onExitEdit={() => setEditMode(false)}
                     />
-                  </div>
-                </div>
-              ) : null}
+                  ) : null
+                }
+                onNodeDragStop={(nodeId, pos) => void handleNodeDragStop(nodeId, pos)}
+                onConnectNodes={(fromId, toId) => setLinkDraft({ fromId, toId })}
+                onDeleteLink={(linkId) => void handleDeleteLink(linkId)}
+              />
               {!draftDismissed ? (
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
                   <div className="pointer-events-auto w-full max-w-[776px]">
-                    <DraftBanner onDismiss={() => setDraftDismissed(true)} />
+                    <DraftBanner
+                      onDismiss={() => {
+                        if (sessionId) {
+                          try {
+                            window.localStorage.setItem(`nodus:draft-dismissed:${sessionId}`, '1');
+                          } catch {
+                            // abaikan jika storage tidak tersedia
+                          }
+                        }
+                        setDraftDismissed(true);
+                      }}
+                    />
                   </div>
                 </div>
               ) : null}
@@ -1132,6 +1220,18 @@ export function SessionDetailPage() {
         />
       ) : null}
 
+      <SplitSessionDialog
+        open={Boolean(splitTarget)}
+        documentId={splitTarget?.documentId ?? null}
+        fileName={splitTarget?.fileName ?? ''}
+        suggestedTitle={splitTarget?.suggestedTitle ?? ''}
+        onClose={() => setSplitTarget(null)}
+        onCreated={(newSessionId, movedDocId) => {
+          setSplitTarget(null);
+          void navigate(`/sessions/${newSessionId}?autoProcess=${encodeURIComponent(movedDocId)}`);
+        }}
+      />
+
       <DeleteDocumentDialog
         open={Boolean(pendingDeleteDocId)}
         documentId={pendingDeleteDocId}
@@ -1192,7 +1292,7 @@ export function SessionDetailPage() {
           aria-live="polite"
           className="border-border bg-surface text-foreground fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium shadow-md"
         >
-          <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
+          <CheckCircle2 className="size-4 text-success-fg" aria-hidden="true" />
           <span>{exportToast}</span>
         </div>
       ) : null}

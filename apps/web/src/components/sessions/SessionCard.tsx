@@ -1,4 +1,4 @@
-import { FileText, MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import { Calendar, FileText, MoreVertical, Network, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ export interface SessionCardProps {
   onDelete: (session: SessionItem) => void;
 }
 
-function formatDateId(iso: string): string {
+export function formatSessionDateId(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return '-';
@@ -20,6 +20,34 @@ function formatDateId(iso: string): string {
     month: 'short',
     year: 'numeric',
   }).format(date);
+}
+
+export function formatRelativeTimeId(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const diffSeconds = Math.round((date.getTime() - now.getTime()) / 1000);
+  const absSeconds = Math.abs(diffSeconds);
+  const rtf = new Intl.RelativeTimeFormat('id-ID', { numeric: 'auto' });
+
+  if (absSeconds < 60) {
+    return 'Baru saja';
+  }
+  const diffMinutes = Math.round(diffSeconds / 60);
+  if (Math.abs(diffMinutes) < 60) {
+    return rtf.format(diffMinutes, 'minute');
+  }
+  const diffHours = Math.round(diffMinutes / 60);
+  if (Math.abs(diffHours) < 24) {
+    return rtf.format(diffHours, 'hour');
+  }
+  const diffDays = Math.round(diffHours / 24);
+  if (Math.abs(diffDays) < 30) {
+    return rtf.format(diffDays, 'day');
+  }
+  const diffMonths = Math.round(diffDays / 30);
+  return rtf.format(diffMonths, 'month');
 }
 
 export function SessionCard({ session, onRename, onDelete }: SessionCardProps) {
@@ -35,128 +63,103 @@ export function SessionCard({ session, onRename, onDelete }: SessionCardProps) {
         setMenuOpen(false);
       }
     };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
   }, [menuOpen]);
 
-  return (
-    <article className="group relative flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-sm transition-all hover:border-[var(--color-primary-500)] hover:shadow-md">
-      <Link
-        to={`/sessions/${session.id}`}
-        className="block h-24 w-full bg-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
-        aria-label={`Buka sesi ${session.title}`}
-      >
-        {/* Thumbnail mini peta konsep sesuai Figma AppSessionCard */}
-        <svg viewBox="0 0 280 96" className="h-full w-full" aria-hidden="true">
-          <path
-            d="M88 56 C114 56, 114 27, 140 27"
-            fill="none"
-            stroke="var(--color-border-strong)"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M88 56 L140 48"
-            fill="none"
-            stroke="var(--color-border-strong)"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M88 56 C114 56, 114 69, 140 69"
-            fill="none"
-            stroke="var(--color-border-strong)"
-            strokeWidth="1.5"
-          />
-          <rect x="48" y="48" width="40" height="16" rx="4" fill="var(--color-primary-600)" />
-          <rect
-            x="140"
-            y="20"
-            width="56"
-            height="14"
-            rx="4"
-            fill="var(--color-bg-surface)"
-            stroke="var(--color-border-strong)"
-          />
-          <rect
-            x="140"
-            y="41"
-            width="56"
-            height="14"
-            rx="4"
-            fill="var(--color-bg-surface)"
-            stroke="var(--color-border-strong)"
-          />
-          <rect
-            x="140"
-            y="62"
-            width="56"
-            height="14"
-            rx="4"
-            fill="var(--color-bg-surface)"
-            stroke="var(--color-border-strong)"
-          />
-        </svg>
-      </Link>
+  const formattedDate = formatSessionDateId(session.created_at);
+  const relativeTime = formatRelativeTimeId(session.created_at);
 
-      <div className="flex flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-2">
+  return (
+    <article className="group relative flex min-h-[140px] flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-sm)] transition-colors duration-150 hover:border-border-strong hover:bg-subtle/40">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="min-w-0 flex-1 text-base font-semibold leading-snug tracking-normal text-foreground">
           <Link
             to={`/sessions/${session.id}`}
-            className="line-clamp-2 flex-1 text-sm font-semibold leading-[22px] text-foreground hover:text-primary"
+            className="line-clamp-2 rounded-sm text-foreground transition-colors duration-150 group-hover:text-primary-soft-fg after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {session.title}
           </Link>
+        </h2>
 
-          <div className="relative shrink-0" ref={menuRef}>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Menu sesi ${session.title}`}
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
+        <div className="relative z-10 -mt-1 -mr-1 shrink-0" ref={menuRef}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-8 min-h-8 min-w-8 rounded-md text-muted-foreground hover:text-foreground"
+            aria-label={`Menu sesi ${session.title}`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen((prev) => !prev);
+            }}
+          >
+            <MoreVertical className="size-4" aria-hidden="true" />
+          </Button>
+
+          {menuOpen ? (
+            <div
+              role="menu"
+              aria-label={`Opsi untuk ${session.title}`}
+              className="absolute top-full right-0 z-20 mt-1 w-44 rounded-lg border border-border bg-surface p-1 shadow-[var(--shadow-md)]"
+              onClick={(e) => e.stopPropagation()}
             >
-              <MoreVertical className="size-4" />
-            </Button>
-
-            {menuOpen ? (
-              <div
-                role="menu"
-                className="absolute right-0 bottom-full z-20 mb-1 w-40 rounded-md border border-border bg-surface p-1 shadow-md"
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onRename(session);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-subtle"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-subtle"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onRename(session);
-                  }}
-                >
-                  <Pencil className="size-3.5" />
-                  Ganti Nama
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDelete(session);
-                  }}
-                >
-                  <Trash2 className="size-3.5" />
-                  Hapus Sesi
-                </button>
-              </div>
-            ) : null}
-          </div>
+                <Pencil className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>Ubah Nama</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete(session);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors duration-150 hover:bg-danger-bg"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                <span>Hapus Sesi</span>
+              </button>
+            </div>
+          ) : null}
         </div>
+      </div>
 
-        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <FileText className="size-4 shrink-0" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border pt-3 text-xs text-muted-foreground tabular-nums">
+        <span className="inline-flex items-center gap-1.5">
+          <FileText className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{session.document_count} dokumen</span>
-          <span aria-hidden="true">·</span>
-          <span>{formatDateId(session.created_at)}</span>
-        </div>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Network className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{session.node_count} simpul</span>
+        </span>
+        <span
+          className="ml-auto inline-flex items-center gap-1.5"
+          title={relativeTime ? `Dibuat ${relativeTime}` : undefined}
+        >
+          <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
+          <time dateTime={session.created_at}>{formattedDate}</time>
+        </span>
       </div>
     </article>
   );

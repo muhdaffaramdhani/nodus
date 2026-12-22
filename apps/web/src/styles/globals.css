@@ -17,14 +17,29 @@
   --color-border-strong: var(--color-border-strong);
 
   --color-primary: var(--color-action-primary);
+  --color-primary-hover: var(--color-action-primary-hover);
   --color-primary-foreground: var(--color-text-inverse);
   --color-primary-soft-bg: var(--color-status-primary-bg);
   --color-primary-soft-fg: var(--color-status-primary-fg);
   --color-primary-soft-border: var(--color-status-primary-border);
 
+  --color-success-bg: var(--color-status-success-bg);
+  --color-success-fg: var(--color-status-success-fg);
+  --color-success-border: var(--color-status-success-border);
+
   --color-warning-bg: var(--color-status-warning-bg);
   --color-warning-fg: var(--color-status-warning-fg);
   --color-warning-border: var(--color-status-warning-border);
+
+  --color-danger-bg: var(--color-status-danger-bg);
+  --color-danger-fg: var(--color-status-danger-fg);
+  --color-danger-border: var(--color-status-danger-border);
+  --color-destructive: var(--color-action-danger, #b42318);
+  --color-destructive-hover: var(--color-action-danger-hover, #912018);
+
+  --color-info-bg: var(--color-status-info-bg);
+  --color-info-fg: var(--color-status-info-fg);
+  --color-info-border: var(--color-status-info-border);
 
   --color-success: var(--color-success-500);
   --color-info: var(--color-info-500);
@@ -39,6 +54,7 @@
     background-color: var(--color-bg-page);
     color: var(--color-text-primary);
     font-family: var(--font-body);
+    letter-spacing: 0;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -48,4 +64,79 @@
   h4 {
     font-family: var(--font-display);
   }
+
+  h1,
+  h2 {
+    letter-spacing: -0.02em;
+  }
+
+  p,
+  span,
+  label,
+  input,
+  button {
+    letter-spacing: 0;
+  }
+}
+
+.nodus-container {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 1440px;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+@media (min-width: 640px) {
+  .nodus-container {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .nodus-container {
+    padding-left: 80px;
+    padding-right: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.react-flow__controls {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.react-flow__controls-button {
+  background-color: var(--color-bg-surface);
+  border-bottom-color: var(--color-border-default);
+  color: var(--color-text-primary);
+  fill: currentColor;
+}
+
+.react-flow__controls-button:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+.react-flow__minimap {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.react-flow__edge-textbg {
+  fill: var(--color-bg-surface);
 }

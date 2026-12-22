@@ -18,7 +18,7 @@
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|assets/).*)",
+      "source": "/((?!api/|assets/|favicon\\.png).*)",
       "destination": "/index.html"
     }
   ],

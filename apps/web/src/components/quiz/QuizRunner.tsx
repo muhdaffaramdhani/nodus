@@ -239,8 +239,8 @@ export function QuizRunner({
                     ? 'border-primary-soft-border bg-primary text-primary-foreground'
                     : ans
                       ? ans.is_correct
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                        : 'border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+                        ? 'border-success-border bg-success-bg text-success-fg'
+                        : 'border-danger-border bg-danger-bg text-danger-fg'
                       : 'border-border bg-subtle text-muted-foreground',
                 )}
               >
@@ -290,9 +290,9 @@ export function QuizRunner({
                 className={cn(
                   'flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default',
                   isCorrectOption
-                    ? 'border-2 border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-100'
+                    ? 'border-2 border-[var(--color-success-500)] bg-success-bg text-foreground'
                     : isWrongSelected
-                      ? 'border-2 border-red-600 bg-red-50 text-red-950 dark:border-red-500 dark:bg-red-950/40 dark:text-red-100'
+                      ? 'border-2 border-[var(--color-status-danger-solid)] bg-danger-bg text-foreground'
                       : isSelected
                         ? 'border-2 border-primary bg-primary-soft-bg text-foreground'
                         : 'border-border bg-surface text-foreground hover:bg-subtle',
@@ -311,9 +311,9 @@ export function QuizRunner({
                 </span>
                 <span className="flex-1 break-words font-medium">{opt.displayLabel}</span>
                 {isCorrectOption ? (
-                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <CheckCircle2 className="size-4 shrink-0 text-success-fg" aria-hidden="true" />
                 ) : isWrongSelected ? (
-                  <XCircle className="size-4 shrink-0 text-red-600" aria-hidden="true" />
+                  <XCircle className="size-4 shrink-0 text-danger-fg" aria-hidden="true" />
                 ) : null}
               </button>
             );
@@ -323,7 +323,7 @@ export function QuizRunner({
         {checkError || submitError ? (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            className="flex items-center gap-2 rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg"
           >
             {isOfflineError ? (
               <WifiOff className="size-4 shrink-0" aria-hidden="true" />
@@ -341,19 +341,19 @@ export function QuizRunner({
             className={cn(
               'flex flex-col gap-2 rounded-lg border p-4 text-sm',
               currentChecked.is_correct
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
-                : 'border-red-300 bg-red-50 text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100',
+                ? 'border-success-border bg-success-bg text-foreground'
+                : 'border-danger-border bg-danger-bg text-foreground',
             )}
           >
             <div className="flex items-center gap-2 font-semibold">
               {currentChecked.is_correct ? (
                 <>
-                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                  <CheckCircle2 className="size-4 shrink-0 text-success-fg" aria-hidden="true" />
                   <span>Jawaban benar!</span>
                 </>
               ) : (
                 <>
-                  <XCircle className="size-4 shrink-0 text-red-600" aria-hidden="true" />
+                  <XCircle className="size-4 shrink-0 text-danger-fg" aria-hidden="true" />
                   <span>
                     Jawaban kurang tepat. Kunci:{' '}
                     {formatAnswerDisplay(currentQuestion, currentChecked.correct_answer)}

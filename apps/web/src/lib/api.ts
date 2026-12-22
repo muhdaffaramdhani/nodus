@@ -63,6 +63,8 @@ export interface ProcessDocumentStepResponse {
   document: DocumentItem;
   completed_chunks: number;
   total_chunks: number;
+  operations_count?: number;
+  suggested_session_title?: string;
   message?: string;
 }
 
@@ -290,6 +292,24 @@ export async function deleteDocument(documentId: string): Promise<DeleteDocument
   return requestJson<DeleteDocumentResponse>(`/api/documents/${documentId}`, {
     method: 'DELETE',
   });
+}
+
+export interface SplitDocumentToSessionResponse {
+  session: SessionItem;
+  document_id: string;
+}
+
+export async function splitDocumentToSession(
+  documentId: string,
+  title: string,
+): Promise<SplitDocumentToSessionResponse> {
+  return requestJson<SplitDocumentToSessionResponse>(
+    `/api/documents/${documentId}/split-to-session`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    },
+  );
 }
 
 export async function createManualNode(

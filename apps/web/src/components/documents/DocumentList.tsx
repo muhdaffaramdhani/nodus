@@ -20,14 +20,12 @@ const STATUS_META: Record<
   },
   ready: {
     label: 'Siap',
-    className:
-      'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+    className: 'border-success-border bg-success-bg text-success-fg',
     Icon: CheckCircle2,
   },
   failed: {
     label: 'Gagal',
-    className:
-      'border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300',
+    className: 'border-danger-border bg-danger-bg text-danger-fg',
     Icon: AlertTriangle,
   },
 };
@@ -58,7 +56,9 @@ export function DocumentList({
   return (
     <ul className="space-y-3">
       {documents.map((doc) => {
-        const meta = STATUS_META[doc.status] ?? STATUS_META.uploaded;
+        const isActive = Boolean(activeDocIds?.has(doc.id));
+        const effectiveStatus = isActive ? 'processing' : doc.status;
+        const meta = STATUS_META[effectiveStatus] ?? STATUS_META.uploaded;
         const StatusIcon = meta.Icon;
 
         return (
@@ -94,12 +94,12 @@ export function DocumentList({
                 variant="ghost"
                 size="icon"
                 className="size-7 shrink-0"
-                disabled={doc.status === 'processing'}
-                title={doc.status === 'processing' ? 'Sedang diproses' : undefined}
+                disabled={effectiveStatus === 'processing'}
+                title={effectiveStatus === 'processing' ? 'Sedang diproses' : undefined}
                 aria-label={`Hapus ${doc.file_name}`}
                 onClick={() => void onDelete(doc.id)}
               >
-                <Trash2 className="size-4 text-muted-foreground hover:text-red-600" />
+                <Trash2 className="size-4 text-muted-foreground hover:text-danger-fg" />
               </Button>
             </div>
 
@@ -111,16 +111,17 @@ export function DocumentList({
                 )}
               >
                 <StatusIcon
-                  className={cn('size-3.5', doc.status === 'processing' && 'animate-spin')}
+                  className={cn('size-3.5', effectiveStatus === 'processing' && 'animate-spin')}
                   aria-hidden="true"
                 />
                 {meta.label}
               </span>
 
               {onResume &&
+              !isActive &&
               (doc.status === 'uploaded' ||
                 doc.status === 'failed' ||
-                (doc.status === 'processing' && !activeDocIds?.has(doc.id))) ? (
+                doc.status === 'processing') ? (
                 <Button
                   type="button"
                   variant="secondary"
@@ -134,31 +135,40 @@ export function DocumentList({
               ) : null}
             </div>
 
-            {doc.status === 'processing' && (doc.total_chunks ?? 0) > 0 ? (
+            {effectiveStatus === 'processing' ? (
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                   <span>
-                    Memproses bagian {doc.completed_chunks ?? 0} dari {doc.total_chunks}
+                    {(doc.total_chunks ?? 0) > 0
+                      ? `Memproses bagian ${doc.completed_chunks ?? 0} dari ${doc.total_chunks}`
+                      : 'Memulai pemrosesan dokumen...'}
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
-                  <div
-                    className="h-full bg-primary transition-all"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          ((doc.completed_chunks ?? 0) / Math.max(1, doc.total_chunks ?? 1)) * 100,
-                        ),
-                      )}%`,
-                    }}
-                  />
-                </div>
+                {(doc.total_chunks ?? 0) > 0 ? (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                    <div
+                      className="h-full bg-primary transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            ((doc.completed_chunks ?? 0) / Math.max(1, doc.total_chunks ?? 1)) *
+                              100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-primary/70" />
+                  </div>
+                )}
               </div>
             ) : null}
 
             {doc.status === 'failed' && doc.error_message ? (
-              <p className="rounded-md bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+              <p className="rounded-md bg-danger-bg px-3 py-1.5 text-xs text-danger-fg">
                 {doc.error_message}
               </p>
             ) : null}

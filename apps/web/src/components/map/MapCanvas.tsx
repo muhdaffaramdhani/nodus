@@ -1,7 +1,6 @@
 import {
   Background,
   BackgroundVariant,
-  Controls,
   MiniMap,
   ReactFlow,
   type Connection,
@@ -11,8 +10,20 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { AlertTriangle, Loader2, RotateCcw, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Loader2,
+  Map as MapIcon,
+  Maximize2,
+  Minus,
+  Plus,
+  Redo2,
+  RotateCcw,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { ConceptNode } from './ConceptNode';
 import { buildGraphIndex, computeVisibleGraph, getCollapsibleNodeIds } from './graph-filter';
@@ -31,6 +42,7 @@ const nodeTypes: NodeTypes = {
 };
 
 const SEARCH_DEBOUNCE_MS = 200;
+const FIT_VIEW_PADDING = 0.34;
 
 export interface MapCanvasProps {
   data: LayoutInput;
@@ -43,6 +55,12 @@ export interface MapCanvasProps {
   newNodeIds?: readonly string[];
   onClearNewBadges?: () => void;
   editMode?: boolean;
+  editToolbar?: ReactNode;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  isHistorySyncing?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onNodeDragStop?: (nodeId: string, position: { x: number; y: number }) => void;
   onConnectNodes?: (fromNodeId: string, toNodeId: string) => void;
   onDeleteLink?: (linkId: string) => void;
@@ -59,6 +77,12 @@ export function MapCanvas({
   newNodeIds = [],
   onClearNewBadges,
   editMode = false,
+  editToolbar,
+  canUndo = false,
+  canRedo = false,
+  isHistorySyncing = false,
+  onUndo,
+  onRedo,
   onNodeDragStop,
   onConnectNodes,
   onDeleteLink,
@@ -72,6 +96,17 @@ export function MapCanvas({
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [dragPositions, setDragPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [showMiniMap, setShowMiniMap] = useState<boolean>(() => {
+    if (typeof window === 'undefined') {
+      return true;
+    }
+    try {
+      return window.localStorage.getItem('nodus:show-minimap') !== '0';
+    } catch {
+      return true;
+    }
+  });
 
   const reactFlowRef = useRef<ReactFlowInstance<Node<ConceptNodeData>> | null>(null);
   const lastCanvasClickRef = useRef<string | null>(null);
@@ -513,6 +548,8 @@ export function MapCanvas({
           onExpandAll={handleExpandAll}
           onCollapseAll={handleCollapseAll}
         />
+
+        {editToolbar ? <div className="pointer-events-auto max-w-full">{editToolbar}</div> : null}
       </div>
       <ReactFlow
         nodes={nodes}
@@ -520,6 +557,10 @@ export function MapCanvas({
         nodeTypes={nodeTypes}
         onInit={(instance) => {
           reactFlowRef.current = instance;
+          setZoomPercent(Math.round(instance.getZoom() * 100));
+        }}
+        onMove={(_event, viewport) => {
+          setZoomPercent(Math.round(viewport.zoom * 100));
         }}
         onNodeDrag={editMode ? handleNodeDrag : undefined}
         onNodeDragStop={
@@ -548,7 +589,7 @@ export function MapCanvas({
           onSelectNode?.(null);
         }}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: FIT_VIEW_PADDING }}
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable={Boolean(editMode)}
@@ -563,16 +604,115 @@ export function MapCanvas({
           size={1}
           color="var(--color-border-strong)"
         />
-        <Controls showInteractive={false} />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(node) => {
-            const level = (node.data as { level?: number } | undefined)?.level ?? 1;
-            return level === 0 ? 'var(--color-primary-600)' : 'var(--color-border-strong)';
-          }}
-        />
+        {showMiniMap ? (
+          <MiniMap
+            pannable
+            zoomable
+            className="!right-3 !bottom-[56px] !m-0"
+            nodeColor={(node) => {
+              const level = (node.data as { level?: number } | undefined)?.level ?? 1;
+              return level === 0 ? 'var(--color-primary-600)' : 'var(--color-border-strong)';
+            }}
+          />
+        ) : null}
       </ReactFlow>
+
+      <div className="pointer-events-none absolute right-3 bottom-3 z-20 flex items-center gap-2">
+        {onUndo && onRedo ? (
+          <div className="pointer-events-auto flex h-9 items-center overflow-hidden rounded-lg border border-border bg-surface shadow-[var(--shadow-sm)]">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo || isHistorySyncing}
+              aria-label="Urungkan"
+              title="Urungkan (Ctrl+Z)"
+              className="flex h-full w-9 items-center justify-center text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Undo2 className="size-4" aria-hidden="true" />
+            </button>
+            <span className="h-4 w-px bg-border" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo || isHistorySyncing}
+              aria-label="Ulangi"
+              title="Ulangi (Ctrl+Y)"
+              className="flex h-full w-9 items-center justify-center text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Redo2 className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="pointer-events-auto flex h-9 items-center overflow-hidden rounded-lg border border-border bg-surface shadow-[var(--shadow-sm)]">
+          <button
+            type="button"
+            onClick={() => void reactFlowRef.current?.zoomOut({ duration: 150 })}
+            aria-label="Perkecil peta"
+            title="Perkecil"
+            className="flex h-full w-8 items-center justify-center text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Minus className="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void reactFlowRef.current?.fitView({ padding: FIT_VIEW_PADDING, duration: 200 })
+            }
+            aria-label={`Tingkat zoom ${zoomPercent} persen, klik untuk menyesuaikan tampilan`}
+            title="Sesuaikan tampilan peta"
+            className="flex h-full min-w-[46px] items-center justify-center px-1.5 text-xs font-medium text-foreground tabular-nums transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {zoomPercent}%
+          </button>
+          <button
+            type="button"
+            onClick={() => void reactFlowRef.current?.zoomIn({ duration: 150 })}
+            aria-label="Perbesar peta"
+            title="Perbesar"
+            className="flex h-full w-8 items-center justify-center text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+          </button>
+          <span className="h-4 w-px bg-border" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() =>
+              void reactFlowRef.current?.fitView({ padding: FIT_VIEW_PADDING, duration: 200 })
+            }
+            aria-label="Pusatkan dan sesuaikan peta"
+            title="Sesuaikan ke layar"
+            className="flex h-full w-9 items-center justify-center text-foreground transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <Maximize2 className="size-3.5" aria-hidden="true" />
+          </button>
+          <span className="h-4 w-px bg-border" aria-hidden="true" />
+          <button
+            type="button"
+            aria-pressed={showMiniMap}
+            aria-label={showMiniMap ? 'Sembunyikan peta mini' : 'Tampilkan peta mini'}
+            title={showMiniMap ? 'Sembunyikan peta mini' : 'Tampilkan peta mini'}
+            onClick={() => {
+              setShowMiniMap((prev) => {
+                const next = !prev;
+                try {
+                  window.localStorage.setItem('nodus:show-minimap', next ? '1' : '0');
+                } catch {
+                  // abaikan jika storage tidak tersedia
+                }
+                return next;
+              });
+            }}
+            className={`flex h-full w-9 items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+              showMiniMap
+                ? 'bg-primary-soft-bg text-primary-soft-fg'
+                : 'text-muted-foreground hover:bg-subtle hover:text-foreground'
+            }`}
+          >
+            <MapIcon className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

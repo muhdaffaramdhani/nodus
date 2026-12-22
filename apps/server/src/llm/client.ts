@@ -1,8 +1,9 @@
 import { aiMapOutputSchema, getAiMapJsonSchema, type AiMapOutput } from '@nodus/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
-import { buildExtractMapPrompt } from './prompts.js';
+import { buildExtractMapPrompt, buildSuggestSessionTitlePrompt } from './prompts.js';
 import {
+  LlmProviderError,
   LlmTransientError,
   LlmValidationError,
   type LlmMessage,
@@ -82,7 +83,11 @@ export class LlmService {
       return { ...res, used_fallback: false };
     } catch (error) {
       // Pindah ke model cadangan HANYA untuk error jaringan, timeout, 429, atau 5xx.
-      if (error instanceof LlmTransientError && fallback) {
+      if (
+        (error instanceof LlmTransientError ||
+          (error instanceof LlmProviderError && error.status === 400)) &&
+        fallback
+      ) {
         const res = await this.executeOnModel(fallback, params, maxRetries);
         return { ...res, used_fallback: true };
       }
@@ -176,5 +181,27 @@ export class LlmService {
       jsonSchema: getAiMapJsonSchema() as Record<string, unknown>,
       temperature: 0.2,
     });
+  }
+
+  async suggestSessionTitle(documentPreview: string): Promise<string> {
+    const schema = z.object({
+      title: z.string().trim().min(1).max(120),
+    });
+    const res = await this.generateStructured({
+      task: 'light',
+      messages: buildSuggestSessionTitlePrompt(documentPreview),
+      schema,
+      schemaName: 'ai_session_title',
+      jsonSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title'],
+        properties: {
+          title: { type: 'string' },
+        },
+      },
+      temperature: 0.2,
+    });
+    return res.data.title;
   }
 }

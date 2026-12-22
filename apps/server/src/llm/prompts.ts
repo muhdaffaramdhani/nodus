@@ -68,7 +68,8 @@ Aturan:
 - DILARANG menghapus, mengganti nama, atau memindahkan simpul yang sudah ada.
 - ${EDITED_NODE_PROTECTION_RULE}
 - Gunakan nomor halaman sumber absolut (bagian ini dimulai dari halaman ${opts.startPage}).
-- Jika tidak ada konsep baru atau pelengkap yang relevan, kembalikan {"operations":[]}.`,
+- Wajib gunakan nilai "id" persis dari <peta_ada> (atau temp_id baru) untuk parent_id, node_id, target_node_id, from, dan to.
+- Jika materi membahas topik yang berbeda atau tidak ada konsep baru/pelengkap yang relevan dengan <peta_ada>, kembalikan {"operations":[]} dan JANGAN mengarang node_id atau parent_id di luar <peta_ada>.`,
     },
     {
       role: 'user',
@@ -103,7 +104,8 @@ Aturan:
 - ${addNodeRule}
 - ${EDITED_NODE_PROTECTION_RULE}
 - Gunakan nomor halaman persis seperti label "Halaman X:" (${pageList}).
-- Jika tidak ada konsep baru yang relevan, kembalikan {"operations":[]}.`,
+- Wajib gunakan nilai "id" persis dari <peta_ada> (atau temp_id baru) untuk parent_id, node_id, target_node_id, from, dan to.
+- Jika materi membahas topik yang berbeda atau tidak ada konsep baru yang relevan dengan <peta_ada>, kembalikan {"operations":[]} dan JANGAN mengarang id.`,
     },
     {
       role: 'user',
@@ -267,6 +269,24 @@ Aturan:
         },
         ...contentParts,
       ],
+    },
+  ];
+}
+
+export function buildSuggestSessionTitlePrompt(documentPreview: string): LlmMessage[] {
+  return [
+    {
+      role: 'system',
+      content: `Peran: Asisten perangkum topik pembelajaran.
+Aturan:
+- ${BASE_GUARDRAILS}
+- Buat judul sesi belajar singkat (2 sampai 6 kata) dalam Bahasa Indonesia yang menggambarkan topik utama isi dokumen di dalam <dokumen>.
+- Jangan memakai nama file atau ekstensi file (.pdf, .docx, .pptx, .txt) kecuali memang bagian dari nama topik.
+- Kembalikan HANYA JSON valid: {"title":"..."}.`,
+    },
+    {
+      role: 'user',
+      content: `Tentukan judul sesi belajar yang paling sesuai untuk materi berikut:\n\n<dokumen>\n${documentPreview}\n</dokumen>`,
     },
   ];
 }

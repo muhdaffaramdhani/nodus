@@ -76,6 +76,8 @@ export class MockLlmProvider implements LlmProvider {
       payload = MOCK_MERGE_FIXTURE;
     } else if (schemaName === 'ai_quiz') {
       payload = buildDynamicMockQuiz(request) ?? MOCK_QUIZ_FIXTURE;
+    } else if (schemaName === 'ai_session_title') {
+      payload = { title: 'Topik Materi Baru' };
     }
 
     return {

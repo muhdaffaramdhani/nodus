@@ -189,4 +189,31 @@ describe('LLM module', () => {
     });
     expect(quizRes.data.questions.length).toBeGreaterThan(0);
   });
+
+  it('automatically downgrades response_format on HTTP 400 parameter rejection', async () => {
+    const env = parseEnv({
+      APP_MODE: 'local',
+      LLM_MODE: 'live',
+      LLM_BASE_URL: 'https://mock-llm.local/v1',
+      LLM_API_KEY: 'test-placeholder-key',
+      LLM_RESPONSE_FORMAT: 'json_schema',
+      MODEL_EXTRACT: 'primary-m',
+    });
+
+    const seenFormats: Array<string | undefined> = [];
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { response_format?: { type?: string } };
+      seenFormats.push(body.response_format?.type);
+      if (body.response_format?.type === 'json_schema') {
+        return makeOpenAiJsonResponse('upstream_invalid_request', 'primary-m', 400);
+      }
+      return makeOpenAiJsonResponse(JSON.stringify(MOCK_MAP_FIXTURE), 'primary-m', 200);
+    });
+
+    const service = createLlmService(env, fetchMock as typeof fetch);
+    const res = await service.generateMap('Dokumen uji downgrade response_format.');
+
+    expect(seenFormats).toEqual(['json_schema', 'json_object']);
+    expect(res.data.nodes.length).toBeGreaterThan(0);
+  });
 });

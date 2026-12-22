@@ -1,4 +1,4 @@
-import { FolderOpen, Plus, Search, Upload } from 'lucide-react';
+import { AlertCircle, Plus, Search, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { AppHeader } from '@/components/layout/AppHeader';
@@ -78,13 +78,13 @@ export function SessionsPage() {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <AppHeader />
 
-      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 px-4 py-8 sm:px-8 lg:px-20 lg:py-10">
+      <main className="nodus-container flex flex-1 flex-col gap-6 py-8 lg:py-10">
         <div className="flex flex-col gap-1">
           <h1 className="font-display text-[32px] leading-[40px] font-bold text-foreground">
             Sesi Belajar
           </h1>
           <p className="text-sm text-muted-foreground">
-            Pilih sesi mata kuliah untuk meninjau peta konsep atau memulai latihan kuis.
+            Pilih sesi untuk meninjau peta konsep atau memulai latihan kuis.
           </p>
         </div>
 
@@ -117,17 +117,37 @@ export function SessionsPage() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <div
+            className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 sm:gap-6"
+            aria-busy="true"
+            aria-label="Memuat daftar sesi"
+          >
             {Array.from({ length: 3 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-[186px] animate-pulse rounded-lg border border-border bg-surface"
-              />
+                className="flex min-h-[140px] animate-pulse flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-5"
+              >
+                <div className="space-y-2">
+                  <div className="h-5 w-3/4 rounded bg-subtle" />
+                  <div className="h-4 w-1/2 rounded bg-subtle" />
+                </div>
+                <div className="flex items-center gap-4 border-t border-border pt-3">
+                  <div className="h-3.5 w-20 rounded bg-subtle" />
+                  <div className="h-3.5 w-16 rounded bg-subtle" />
+                  <div className="ml-auto h-3.5 w-20 rounded bg-subtle" />
+                </div>
+              </div>
             ))}
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-border bg-surface p-10 text-center">
-            <p className="text-sm font-medium text-red-600">{error}</p>
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center gap-3 rounded-xl border border-danger-border bg-danger-bg p-8 text-center"
+          >
+            <div className="flex items-center gap-2 text-sm font-semibold text-danger-fg">
+              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
             <Button variant="secondary" onClick={() => void loadSessions()}>
               Coba Lagi
             </Button>
@@ -135,35 +155,44 @@ export function SessionsPage() {
         ) : filteredSessions.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-border bg-surface p-10 text-center">
             <div className="flex max-w-[440px] flex-col items-center gap-3">
-              <div className="flex size-16 items-center justify-center rounded-full bg-primary-soft-bg text-primary-soft-fg">
-                <FolderOpen className="size-8" aria-hidden="true" />
-              </div>
               <h2 className="font-display text-lg font-semibold text-foreground">
                 {search.trim() ? 'Sesi tidak ditemukan' : 'Belum ada sesi belajar'}
               </h2>
               <p className="text-sm text-muted-foreground">
                 {search.trim()
                   ? `Tidak ada sesi yang cocok dengan "${search.trim()}".`
-                  : 'Buat sesi baru lalu unggah materi kuliah untuk menghasilkan peta konsep pertama Anda.'}
+                  : 'Buat sesi baru lalu unggah dokumen atau catatan untuk menghasilkan peta konsep pertama Anda.'}
               </p>
-              {!search.trim() ? (
+              {search.trim() ? (
+                <Button variant="secondary" className="mt-2" onClick={() => setSearch('')}>
+                  Bersihkan pencarian
+                </Button>
+              ) : (
                 <Button className="mt-2" onClick={() => setNewOpen(true)}>
                   <Plus className="size-4" aria-hidden="true" />
                   Buat Sesi Pertama
                 </Button>
-              ) : null}
+              )}
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {filteredSessions.map((session) => (
-              <SessionCard
-                key={session.id}
-                session={session}
-                onRename={setRenameTarget}
-                onDelete={setDeleteTarget}
-              />
-            ))}
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4 sm:gap-6">
+              {filteredSessions.map((session) => (
+                <SessionCard
+                  key={session.id}
+                  session={session}
+                  onRename={setRenameTarget}
+                  onDelete={setDeleteTarget}
+                />
+              ))}
+            </div>
+            {!search.trim() && filteredSessions.length <= 2 ? (
+              <p className="text-xs text-muted-foreground">
+                Tips: Klik kartu sesi untuk membuka peta konsep, atau buat sesi baru untuk topik
+                lain.
+              </p>
+            ) : null}
           </div>
         )}
       </main>

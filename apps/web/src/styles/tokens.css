@@ -1,32 +1,40 @@
 :root {
+  color-scheme: light;
+
   /* Tipografi */
   --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
   --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 
   /* Warna dasar & permukaan (Light) */
-  --color-bg-page: #f8f8fc;
+  --color-bg-page: #f7f8fa;
   --color-bg-surface: #ffffff;
-  --color-bg-subtle: #f1f1f7;
+  --color-bg-subtle: #eff1f5;
 
-  /* Teks */
-  --color-text-primary: #12122b;
-  --color-text-secondary: #666682;
+  /* Teks (rasio kontras >= 4.5:1 di atas page/surface/subtle) */
+  --color-text-primary: #111318;
+  --color-text-secondary: #586070;
   --color-text-inverse: #ffffff;
 
   /* Border */
-  --color-border-default: #e3e3ee;
-  --color-border-strong: #cbcbdc;
+  --color-border-default: #e2e5ec;
+  --color-border-strong: #c5cad6;
 
   /* Aksi & Brand */
-  --color-primary-500: #6d52ff;
+  --color-primary-500: #6d57ff;
   --color-primary-600: #5a3df5;
   --color-primary-700: #4829d6;
   --color-action-primary: #5a3df5;
+  --color-action-primary-hover: #4829d6;
 
-  /* Status */
+  /* Status Semantik (Light) */
   --color-status-primary-fg: #4829d6;
   --color-status-primary-bg: #f3f0ff;
   --color-status-primary-border: #d9d0ff;
+
+  --color-status-success-fg: #067647;
+  --color-status-success-bg: #ecfdf3;
+  --color-status-success-border: #abefc6;
+  --color-success-500: #12b76a;
 
   --color-status-warning-fg: #b54708;
   --color-status-warning-bg: #fffaeb;
@@ -38,14 +46,14 @@
   --color-status-danger-border: #fecdca;
   --color-status-danger-solid: #d92d20;
 
-  --color-success-500: #12b76a;
-  --color-info-500: #2e90fa;
-  --color-status-info-bg: #eff8ff;
-  --color-status-info-border: #b2ddff;
+  --color-status-info-fg: #026aa2;
+  --color-status-info-bg: #f0f9ff;
+  --color-status-info-border: #b9e6fe;
+  --color-info-500: #0ba5ec;
 
   /* Neutral */
-  --color-neutral-200: #e3e3ee;
-  --color-neutral-300: #cbcbdc;
+  --color-neutral-200: #e2e5ec;
+  --color-neutral-300: #c5cad6;
 
   /* Radius */
   --radius-2xs: 2px;
@@ -67,29 +75,58 @@
   --layout-sidebar-width: 280px;
   --layout-panel-width: 360px;
 
-  /* Shadow */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px 0 rgba(0, 0, 0, 0.08);
+  /* Shadow (tipis di light mode) */
+  --shadow-sm: 0 1px 2px 0 rgba(17, 19, 24, 0.05);
+  --shadow-md: 0 4px 12px 0 rgba(17, 19, 24, 0.08);
 }
 
 .dark {
-  --color-bg-page: #0a0a1f;
-  --color-bg-surface: #12122b;
-  --color-bg-subtle: #23233a;
+  color-scheme: dark;
 
-  --color-text-primary: #f1f1f7;
-  --color-text-secondary: #9c9cb5;
+  /* Netral-dingin saturasi rendah, tanpa nuansa ungu atau hitam murni */
+  --color-bg-page: #0f1115;
+  --color-bg-surface: #151820;
+  --color-bg-subtle: #1b1f29;
 
-  --color-border-default: #3a3a52;
-  --color-border-strong: #52526b;
+  /* Teks (rasio >= 6:1 di atas seluruh permukaan gelap) */
+  --color-text-primary: #e8eaf0;
+  --color-text-secondary: #9aa1b2;
+  --color-text-inverse: #ffffff;
 
-  --color-action-primary: #6d52ff;
+  --color-border-default: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.22);
 
-  --color-status-primary-fg: #b9a9ff;
-  --color-status-primary-bg: #231b4d;
-  --color-status-primary-border: #4b3aa0;
+  --color-action-primary: #6d57ff;
+  --color-action-primary-hover: #5c45f2;
+  --color-action-danger: #d92d20;
+  --color-action-danger-hover: #b42318;
+
+  /* Status Semantik (Dark) */
+  --color-status-primary-fg: #b4a7ff;
+  --color-status-primary-bg: #1e1b33;
+  --color-status-primary-border: rgba(167, 153, 255, 0.28);
+
+  --color-status-success-fg: #6ce9a6;
+  --color-status-success-bg: #10251c;
+  --color-status-success-border: rgba(108, 233, 166, 0.28);
+  --color-success-500: #32d583;
 
   --color-status-warning-fg: #fec84b;
-  --color-status-warning-bg: #3a2a0c;
-  --color-status-warning-border: #7a5a14;
+  --color-status-warning-bg: #292010;
+  --color-status-warning-border: rgba(254, 200, 75, 0.28);
+  --color-status-warning-solid: #f79009;
+
+  --color-status-danger-fg: #fda29b;
+  --color-status-danger-bg: #2c1517;
+  --color-status-danger-border: rgba(253, 162, 155, 0.28);
+  --color-status-danger-solid: #f04438;
+
+  --color-status-info-fg: #7cd4fd;
+  --color-status-info-bg: #102230;
+  --color-status-info-border: rgba(124, 212, 253, 0.28);
+  --color-info-500: #36bffa;
+
+  /* Kedalaman dark mode lewat kecerahan permukaan + border, bukan bayangan tebal */
+  --shadow-sm: none;
+  --shadow-md: 0 4px 16px 0 rgba(0, 0, 0, 0.4);
 }

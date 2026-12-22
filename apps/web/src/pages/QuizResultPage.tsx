@@ -108,7 +108,7 @@ export function QuizResultPage() {
           </div>
         ) : error || !result ? (
           <div className="mx-auto my-auto flex max-w-md flex-col items-center gap-4 rounded-xl border border-border bg-surface p-6 text-center shadow-sm">
-            <AlertTriangle className="size-8 text-red-600" aria-hidden="true" />
+            <AlertTriangle className="size-8 text-danger-fg" aria-hidden="true" />
             <p className="text-foreground text-sm font-medium">
               {error ?? 'Hasil kuis tidak ditemukan.'}
             </p>
@@ -176,7 +176,7 @@ export function QuizResultPage() {
                     <span>Lihat di peta</span>
                   </Button>
                   {retryError ? (
-                    <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                    <p role="alert" className="text-xs text-danger-fg">
                       {retryError}
                     </p>
                   ) : null}
@@ -214,9 +214,9 @@ export function QuizResultPage() {
                             className={cn(
                               'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full',
                               isCorrect
-                                ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                ? 'bg-success-bg text-success-fg'
                                 : isWrong
-                                  ? 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400'
+                                  ? 'bg-danger-bg text-danger-fg'
                                   : 'bg-subtle text-muted-foreground',
                             )}
                           >
@@ -237,9 +237,9 @@ export function QuizResultPage() {
                           className={cn(
                             'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium',
                             isCorrect
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              ? 'bg-success-bg text-success-fg'
                               : isWrong
-                                ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                                ? 'bg-danger-bg text-danger-fg'
                                 : 'bg-subtle text-muted-foreground',
                           )}
                         >

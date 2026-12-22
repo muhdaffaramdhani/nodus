@@ -8,6 +8,8 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
   const nodeData = data as ConceptNodeData;
   const isRoot = nodeData.level === 0;
   const isLevel1 = nodeData.level === 1;
+  const isLevel2 = nodeData.level === 2;
+  const isDeepLeaf = nodeData.level >= 3;
   const searchState = nodeData.searchState ?? 'normal';
   const isMatch = searchState === 'match' || searchState === 'active-match';
   const isActiveMatch = searchState === 'active-match';
@@ -22,45 +24,56 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
     <div
       data-search-state={searchState}
       className={cn(
-        'relative flex min-h-[64px] w-[220px] items-center gap-2 rounded-lg border p-3 transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        'relative flex w-[220px] items-center gap-2 border transition-[border-color,background-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        isRoot
+          ? 'min-h-[68px] rounded-xl px-4 py-3.5'
+          : isDeepLeaf
+            ? 'min-h-[48px] rounded-md px-3 py-2'
+            : 'min-h-[60px] rounded-lg px-3.5 py-2.5',
         isMatch
           ? 'border-2 border-[var(--color-status-warning-solid)] bg-[var(--color-status-warning-bg)] text-foreground shadow-sm'
           : isQuizWrong
             ? 'border-2 border-[var(--color-status-danger-solid)] bg-[var(--color-status-danger-bg)] text-foreground shadow-sm motion-safe:animate-pulse'
             : isRoot
-              ? 'border-[var(--color-primary-700)] bg-[var(--color-primary-600)] text-inverse-foreground shadow-sm'
+              ? 'border-[var(--color-primary-700)] bg-[var(--color-primary-600)] text-inverse-foreground shadow-[var(--shadow-md)]'
               : selected
-                ? 'border-2 border-primary bg-primary-soft-bg text-foreground shadow-md'
-                : 'border-border bg-surface text-foreground shadow-sm',
-        isActiveMatch && 'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
+                ? 'border-2 border-primary bg-primary-soft-bg text-foreground shadow-[var(--shadow-md)]'
+                : isLevel1
+                  ? 'border-border-strong bg-surface text-foreground shadow-[var(--shadow-sm)] hover:border-primary/60'
+                  : isLevel2
+                    ? 'border-border bg-surface text-foreground hover:border-border-strong'
+                    : 'border-border/80 bg-subtle/50 text-foreground/90 hover:border-border-strong hover:bg-subtle/80',
+        isActiveMatch &&
+          'ring-2 ring-[var(--color-primary-500)] ring-offset-2 ring-offset-background',
         isRoot &&
           selected &&
           !isMatch &&
           !isQuizWrong &&
-          'ring-2 ring-[var(--color-primary-500)] ring-offset-2',
+          'ring-2 ring-[var(--color-primary-500)] ring-offset-2 ring-offset-background',
         isDimmed && !isMatch && !isQuizWrong && 'opacity-55',
       )}
     >
       {nodeData.isNew ? (
-        <span className="absolute -top-2.5 right-2.5 flex h-5 items-center justify-center rounded-full border border-[var(--color-status-info-border)] bg-[var(--color-status-info-bg)] px-2 text-[11px] font-semibold text-[var(--color-info-500)] shadow-xs">
+        <span className="absolute -top-2.5 right-2.5 flex h-5 items-center justify-center rounded-full border border-info-border bg-info-bg px-2 text-[11px] font-semibold text-info-fg shadow-xs">
           Baru
         </span>
       ) : null}
 
       {!isRoot ? (
-        <span
-          aria-hidden="true"
-          className={cn(
-            'absolute top-2 bottom-2 left-[-1px] w-1 rounded-[var(--radius-2xs)]',
-            isLevel1 ? 'bg-[var(--color-primary-500)]' : 'bg-info',
-          )}
-        />
-      ) : null}
-
-      {nodeData.isNew ? (
-        <span className="absolute -top-2.5 right-2.5 flex h-5 items-center justify-center rounded-full border border-[var(--color-status-info-border)] bg-[var(--color-status-info-bg)] px-2 text-[11px] font-semibold text-[var(--color-info-500)] shadow-xs">
-          Baru
-        </span>
+        isDeepLeaf ? (
+          <span
+            aria-hidden="true"
+            className="size-1.5 shrink-0 rounded-full bg-muted-foreground/70"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'absolute top-2 bottom-2 left-[-1px] rounded-[var(--radius-2xs)]',
+              isLevel1 ? 'w-1.5 bg-[var(--color-primary-500)]' : 'w-1 bg-info',
+            )}
+          />
+        )
       ) : null}
 
       {!isRoot || nodeData.showEditHandles ? (
@@ -89,7 +102,18 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
         />
       ) : null}
 
-      <p className="line-clamp-2 flex-1 text-sm leading-[18px] font-semibold break-words">
+      <p
+        className={cn(
+          'line-clamp-2 flex-1 break-words',
+          isRoot
+            ? 'font-display text-[15px] leading-5 font-bold'
+            : isLevel1
+              ? 'text-sm leading-[18px] font-semibold'
+              : isLevel2
+                ? 'text-[13px] leading-[18px] font-medium'
+                : 'text-xs leading-4 font-medium',
+        )}
+      >
         {nodeData.label}
       </p>
 
