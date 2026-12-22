@@ -18,6 +18,8 @@ import type {
   ImportMapResponse,
   MergeDraft,
   MoveNodePositionRequest,
+  ResetQuotaRequest,
+  ResetQuotaResponse,
   PublicQuizQuestion,
   RequestUploadUrlResponse,
   ResetLayoutResponse,
@@ -618,6 +620,13 @@ export async function updateAdminAllowlistEntry(
 
 export async function getAdminUsageSummary(): Promise<AdminUsageSummary> {
   return requestJson<AdminUsageSummary>('/api/admin/usage');
+}
+
+export async function resetAdminQuota(payload: ResetQuotaRequest): Promise<ResetQuotaResponse> {
+  return requestJson<ResetQuotaResponse>('/api/admin/quota/reset', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function applyMergeDraft(

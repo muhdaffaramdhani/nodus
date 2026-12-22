@@ -72,6 +72,18 @@ export const usageActionSummarySchema = z.object({
 });
 export type UsageActionSummary = z.infer<typeof usageActionSummarySchema>;
 
+export const accountUsageSummarySchema = z.object({
+  email: z.string(),
+  user_id: z.string().nullable(),
+  today_upload_used: z.number().int().min(0),
+  today_quiz_used: z.number().int().min(0),
+  today_llm_calls: z.number().int().min(0),
+  total_llm_calls: z.number().int().min(0),
+  total_tokens_in: z.number().int().min(0),
+  total_tokens_out: z.number().int().min(0),
+});
+export type AccountUsageSummary = z.infer<typeof accountUsageSummarySchema>;
+
 export const adminUsageSummarySchema = z.object({
   timezone: z.string().min(1),
   total_requests: z.number().int().min(0),
@@ -79,5 +91,23 @@ export const adminUsageSummarySchema = z.object({
   total_tokens_in: z.number().int().min(0),
   total_tokens_out: z.number().int().min(0),
   by_action: z.array(usageActionSummarySchema),
+  by_account: z.array(accountUsageSummarySchema).default([]),
 });
 export type AdminUsageSummary = z.infer<typeof adminUsageSummarySchema>;
+
+export const resetQuotaRequestSchema = z
+  .object({
+    scope: z.enum(['user', 'all']),
+    email: z.string().trim().toLowerCase().email('Format email tidak valid').optional(),
+  })
+  .refine((val) => val.scope === 'all' || Boolean(val.email), {
+    message: 'Email wajib diisi saat mereset kuota per pengguna.',
+  });
+export type ResetQuotaRequest = z.infer<typeof resetQuotaRequestSchema>;
+
+export const resetQuotaResponseSchema = z.object({
+  reset_count: z.number().int().min(0),
+  scope: z.enum(['user', 'all']),
+  email: z.string().nullable().optional(),
+});
+export type ResetQuotaResponse = z.infer<typeof resetQuotaResponseSchema>;

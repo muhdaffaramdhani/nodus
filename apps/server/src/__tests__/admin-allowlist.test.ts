@@ -196,5 +196,80 @@ describe('Admin allowlist & usage endpoints (Task 6.3)', () => {
     expect(body.total_tokens_out).toBeGreaterThanOrEqual(550);
     expect(body.by_action.some((a) => a.action === 'extract')).toBe(true);
     expect(body.by_action.some((a) => a.action === 'quiz')).toBe(true);
+    expect(body.by_account.some((a) => a.user_id === 'u1' && a.total_tokens_in >= 1200)).toBe(true);
+  });
+
+  it('mengelompokkan doc_retry dan mereset kuota harian tanpa menghapus riwayat token', async () => {
+    const app = makeTestApp();
+    await logUsage('u-reset', dbCtx.db, {
+      id: 'adm-r-1',
+      action: 'doc_retry:11111111-1111-1111-1111-111111111111',
+      tokens_in: 0,
+      tokens_out: 0,
+    });
+    await logUsage('u-reset', dbCtx.db, {
+      id: 'adm-r-2',
+      action: 'doc_retry:22222222-2222-2222-2222-222222222222',
+      tokens_in: 0,
+      tokens_out: 0,
+    });
+    await logUsage('u-reset', dbCtx.db, {
+      id: 'adm-r-3',
+      action: 'quota_upload',
+      tokens_in: 0,
+      tokens_out: 0,
+    });
+    await logUsage('u-reset', dbCtx.db, {
+      id: 'adm-r-4',
+      action: 'process_document_step',
+      tokens_in: 500,
+      tokens_out: 150,
+    });
+
+    const usageBefore = await app.request('/api/admin/usage', {
+      headers: { 'x-test-role': 'admin', 'x-test-email': 'admin1@example.com' },
+    });
+    expect(usageBefore.status).toBe(200);
+    const beforeBody = adminUsageSummarySchema.parse(await usageBefore.json());
+    const docRetryEntry = beforeBody.by_action.find((a) => a.action === 'doc_retry');
+    expect(docRetryEntry?.count).toBe(2);
+    expect(beforeBody.by_action.some((a) => a.action.startsWith('doc_retry:'))).toBe(false);
+
+    // Non-admin ditolak
+    const nonAdminReset = await app.request('/api/admin/quota/reset', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-test-role': 'user',
+        'x-test-email': 'dosen@example.com',
+      },
+      body: JSON.stringify({ scope: 'all' }),
+    });
+    expect(nonAdminReset.status).toBe(403);
+
+    // Admin mereset semua kuota hari ini
+    const resetRes = await app.request('/api/admin/quota/reset', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-test-role': 'admin',
+        'x-test-email': 'admin1@example.com',
+      },
+      body: JSON.stringify({ scope: 'all' }),
+    });
+    expect(resetRes.status).toBe(200);
+    const resetBody = (await resetRes.json()) as { reset_count: number; scope: string };
+    expect(resetBody.scope).toBe('all');
+    expect(resetBody.reset_count).toBeGreaterThanOrEqual(3);
+
+    // Riwayat token LLM tetap utuh setelah reset kuota
+    const usageAfter = await app.request('/api/admin/usage', {
+      headers: { 'x-test-role': 'admin', 'x-test-email': 'admin1@example.com' },
+    });
+    const afterBody = adminUsageSummarySchema.parse(await usageAfter.json());
+    const accAfter = afterBody.by_account.find((a) => a.user_id === 'u-reset');
+    expect(accAfter?.today_upload_used).toBe(0);
+    expect(accAfter?.total_tokens_in).toBe(500);
+    expect(accAfter?.total_tokens_out).toBe(150);
   });
 });

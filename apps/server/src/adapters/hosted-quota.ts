@@ -173,6 +173,7 @@ export class HostedQuotaPolicy implements QuotaPolicy {
             eq(usageLog.user_id, userId),
             eq(usageLog.action, retryAction),
             gte(usageLog.created_at, startOfDay),
+            isNull(usageLog.refunded_at),
           ),
         );
 
