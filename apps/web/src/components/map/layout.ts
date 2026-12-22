@@ -73,8 +73,11 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
   }
 
   const hierarchyEdges: Edge[] = [];
+  const treeEdgePairs = new Set<string>();
   for (const node of input.nodes) {
     if (node.parent_id !== null) {
+      treeEdgePairs.add(`${node.parent_id}->${node.id}`);
+      treeEdgePairs.add(`${node.id}->${node.parent_id}`);
       graph.setEdge(node.parent_id, node.id);
       const isPrimaryBranch = node.level <= 1;
       hierarchyEdges.push({
@@ -151,24 +154,28 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
     };
   });
 
-  const crossEdges: Edge[] = (input.links ?? []).map((link) => ({
-    id: `link-${link.id}`,
-    source: link.from_node,
-    target: link.to_node,
-    label: link.label,
-    type: 'smoothstep',
-    data: { linkId: link.id, isCrossLink: true },
-    style: {
-      stroke: 'var(--color-primary-500)',
-      strokeWidth: 1.5,
-      strokeDasharray: '6 4',
-    },
-    labelStyle: {
-      fill: 'var(--color-text-secondary)',
-      fontSize: 11,
-      fontWeight: 500,
-    },
-  }));
+  const crossEdges: Edge[] = (input.links ?? [])
+    .filter((link) => !treeEdgePairs.has(`${link.from_node}->${link.to_node}`))
+    .map((link) => ({
+      id: `link-${link.id}`,
+      source: link.from_node,
+      target: link.to_node,
+      label: link.label,
+      type: 'default',
+      data: { linkId: link.id, isCrossLink: true },
+      style: {
+        stroke: 'var(--color-primary-500)',
+        strokeWidth: 1.5,
+        strokeDasharray: '6 4',
+      },
+      labelStyle: {
+        fill: 'var(--color-text-secondary)',
+        fontSize: 11,
+        fontWeight: 500,
+      },
+      labelBgPadding: [6, 3] as [number, number],
+      labelBgBorderRadius: 6,
+    }));
 
   return {
     nodes: flowNodes,
