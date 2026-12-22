@@ -102,7 +102,14 @@ export function MapCanvas({
       return true;
     }
     try {
-      return window.localStorage.getItem('nodus:show-minimap') !== '0';
+      const saved = window.localStorage.getItem('nodus:show-minimap');
+      if (saved === '0') {
+        return false;
+      }
+      if (saved === '1') {
+        return true;
+      }
+      return window.innerWidth >= 640;
     } catch {
       return true;
     }
@@ -608,7 +615,7 @@ export function MapCanvas({
           <MiniMap
             pannable
             zoomable
-            className="!right-3 !bottom-[56px] !m-0"
+            className="!right-3 !bottom-[56px] !m-0 !h-[88px] !w-[132px] sm:!h-[150px] sm:!w-[200px]"
             nodeColor={(node) => {
               const level = (node.data as { level?: number } | undefined)?.level ?? 1;
               return level === 0 ? 'var(--color-primary-600)' : 'var(--color-border-strong)';

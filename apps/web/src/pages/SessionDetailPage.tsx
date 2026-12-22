@@ -848,7 +848,7 @@ export function SessionDetailPage() {
   const activeDraft = pendingDrafts[0] ?? null;
 
   return (
-    <div className="bg-background text-foreground flex h-screen flex-col overflow-hidden">
+    <div className="bg-background text-foreground flex h-dvh flex-col overflow-hidden">
       <AppHeader fullWidth />
 
       <div className="bg-surface border-border flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 sm:px-6">

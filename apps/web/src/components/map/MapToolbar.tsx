@@ -134,7 +134,7 @@ export function MapToolbar({
         ) : null}
       </div>
 
-      <div className="bg-border h-4 w-px shrink-0" aria-hidden="true" />
+      <div className="bg-border hidden h-4 w-px shrink-0 sm:block" aria-hidden="true" />
 
       <div className="flex items-center gap-1" role="group" aria-label="Tingkat kedalaman simpul">
         <span className="text-muted-foreground hidden px-1 text-[11px] font-medium sm:inline">
@@ -170,7 +170,7 @@ export function MapToolbar({
         </div>
       </div>
 
-      <div className="bg-border h-4 w-px shrink-0" aria-hidden="true" />
+      <div className="bg-border hidden h-4 w-px shrink-0 sm:block" aria-hidden="true" />
 
       <div className="flex items-center gap-0.5">
         <button
