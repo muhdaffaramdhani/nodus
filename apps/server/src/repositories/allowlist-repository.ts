@@ -260,3 +260,44 @@ export async function updateAllowlistEntrySafe(
     return toAllowlistEntry(updated);
   });
 }
+
+export async function deleteAllowlistEntrySafe(
+  db: AppDatabase,
+  targetEmail: string,
+  actorEmail?: string,
+): Promise<void> {
+  const normalizedTarget = normalizeEmail(targetEmail);
+  const normalizedActor = actorEmail ? normalizeEmail(actorEmail) : null;
+
+  if (normalizedActor && normalizedTarget === normalizedActor) {
+    throw new AllowlistError(400, 'Anda tidak dapat menghapus akun admin milik Anda sendiri.');
+  }
+
+  await db.transaction(async (tx) => {
+    const existingRows = await tx
+      .select()
+      .from(allowlist)
+      .where(eq(allowlist.email, normalizedTarget))
+      .for('update')
+      .limit(1);
+
+    const existing = existingRows[0];
+    if (!existing) {
+      throw new AllowlistError(404, 'Email tidak ditemukan di allowlist.');
+    }
+
+    if (existing.role === 'admin' && existing.active) {
+      const activeAdmins = await tx
+        .select({ email: allowlist.email })
+        .from(allowlist)
+        .where(and(eq(allowlist.role, 'admin'), eq(allowlist.active, true)))
+        .for('update');
+
+      if (activeAdmins.length <= 1) {
+        throw new AllowlistError(400, 'Tidak dapat menghapus admin aktif terakhir.');
+      }
+    }
+
+    await tx.delete(allowlist).where(eq(allowlist.email, normalizedTarget));
+  });
+}

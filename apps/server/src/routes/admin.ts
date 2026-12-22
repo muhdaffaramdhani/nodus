@@ -15,6 +15,7 @@ import { requireAdmin, type AppVariables } from '../middleware/auth.js';
 import {
   AllowlistError,
   createAllowlistEntry,
+  deleteAllowlistEntrySafe,
   getAllowlistByEmail,
   getUsageSummary,
   listAllowlistEntries,
@@ -80,6 +81,20 @@ export function createAdminRouter({ db, env }: AdminRouterDeps) {
       const { email: actorEmail } = c.get('auth');
       const entry = await updateAllowlistEntrySafe(db.db, targetEmail, parsed.data, actorEmail);
       return c.json({ entry: allowlistEntrySchema.parse(entry) });
+    } catch (error) {
+      if (error instanceof AllowlistError) {
+        return c.json({ error: error.message }, error.status);
+      }
+      throw error;
+    }
+  });
+
+  router.delete('/allowlist/:email', async (c) => {
+    const targetEmail = decodeURIComponent(c.req.param('email'));
+    try {
+      const { email: actorEmail } = c.get('auth');
+      await deleteAllowlistEntrySafe(db.db, targetEmail, actorEmail);
+      return c.json({ ok: true });
     } catch (error) {
       if (error instanceof AllowlistError) {
         return c.json({ error: error.message }, error.status);
