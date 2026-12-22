@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { DailyQuotaSummary } from '@nodus/shared';
 import type {
   AuthContext,
   AuthProvider,
@@ -80,5 +81,13 @@ export class LocalQuotaPolicy implements QuotaPolicy {
     _email?: string,
   ): Promise<QuotaCheckResult> {
     return { allowed: true };
+  }
+
+  async getDailyQuotaSummary(_userId: string, _email?: string): Promise<DailyQuotaSummary> {
+    return {
+      unlimited: true,
+      timeZone: 'Asia/Jakarta',
+      resetAt: new Date().toISOString(),
+    };
   }
 }

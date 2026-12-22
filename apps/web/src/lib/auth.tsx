@@ -24,6 +24,7 @@ export interface AuthState {
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   clearAuthError: () => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -36,8 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signingIn, setSigningIn] = useState(false);
 
   const hostedConfigRef = useRef<{ supabaseUrl: string; supabaseAnonKey: string } | null>(null);
+  const accessTokenRef = useRef<string | null>(null);
 
   const verifyServerSession = useCallback(async (accessToken: string): Promise<boolean> => {
+    accessTokenRef.current = accessToken;
     setAuthAccessToken(accessToken);
     const res = await fetch('/api/me', {
       headers: {
@@ -196,6 +199,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
+  const refreshUser = useCallback(async () => {
+    if (mode !== 'hosted' || !accessTokenRef.current) {
+      return;
+    }
+    await verifyServerSession(accessTokenRef.current);
+  }, [mode, verifyServerSession]);
+
   const value = useMemo<AuthState>(
     () => ({
       mode,
@@ -207,8 +217,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signOut,
       clearAuthError,
+      refreshUser,
     }),
-    [mode, loading, user, authError, signingIn, signInWithGoogle, signOut, clearAuthError],
+    [
+      mode,
+      loading,
+      user,
+      authError,
+      signingIn,
+      signInWithGoogle,
+      signOut,
+      clearAuthError,
+      refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

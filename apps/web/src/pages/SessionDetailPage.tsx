@@ -24,6 +24,7 @@ import { DeleteDocumentDialog } from '@/components/documents/DeleteDocumentDialo
 import { DocumentList } from '@/components/documents/DocumentList';
 import { UploadZone } from '@/components/documents/UploadZone';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { useAuth } from '@/lib/auth';
 import { AddLinkDialog } from '@/components/map/AddLinkDialog';
 import { AddNodeDialog } from '@/components/map/AddNodeDialog';
 import { DeleteNodeDialog } from '@/components/map/DeleteNodeDialog';
@@ -83,6 +84,7 @@ import {
 
 export function SessionDetailPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
+  const { refreshUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const highlightAttemptId = searchParams.get('highlightAttempt');
   const autoProcessDocId = searchParams.get('autoProcess');
@@ -91,6 +93,7 @@ export function SessionDetailPage() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [mapData, setMapData] = useState<LayoutInput | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [spotlightDocId, setSpotlightDocId] = useState<string | null>(null);
   const [maxUploadBytes, setMaxUploadBytes] = useState(DEFAULT_MAX_UPLOAD_BYTES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -986,6 +989,11 @@ export function SessionDetailPage() {
               onDelete={handleDelete}
               onResume={(docId) => void runDocumentProcessLoop(docId)}
               activeDocIds={activeDocIds}
+              selectedDocId={spotlightDocId}
+              onSelectDoc={(docId) => {
+                setSpotlightDocId((prev) => (prev === docId ? null : docId));
+                void refreshUser();
+              }}
               compact
             />
           </div>
@@ -1012,6 +1020,9 @@ export function SessionDetailPage() {
                 data={mapData}
                 selectedNodeId={selectedNodeId}
                 onSelectNode={setSelectedNodeId}
+                spotlightDocId={spotlightDocId}
+                spotlightDocName={documents.find((d) => d.id === spotlightDocId)?.file_name ?? null}
+                onClearSpotlight={() => setSpotlightDocId(null)}
                 highlightedWrongNodeIds={highlightedWrongNodeIds}
                 onClearHighlight={handleClearHighlight}
                 onRetryWrong={() => void handleRetryWrongFromMap()}
@@ -1156,6 +1167,12 @@ export function SessionDetailPage() {
             onDelete={handleDelete}
             onResume={(docId) => void runDocumentProcessLoop(docId)}
             activeDocIds={activeDocIds}
+            selectedDocId={spotlightDocId}
+            onSelectDoc={(docId) => {
+              setSpotlightDocId((prev) => (prev === docId ? null : docId));
+              setDocsSheetOpen(false);
+              void refreshUser();
+            }}
             compact
           />
           <Button

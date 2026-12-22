@@ -54,6 +54,9 @@ export interface MapCanvasProps {
   retryWrongLoading?: boolean;
   newNodeIds?: readonly string[];
   onClearNewBadges?: () => void;
+  spotlightDocId?: string | null;
+  spotlightDocName?: string | null;
+  onClearSpotlight?: () => void;
   editMode?: boolean;
   editToolbar?: ReactNode;
   canUndo?: boolean;
@@ -76,6 +79,9 @@ export function MapCanvas({
   retryWrongLoading = false,
   newNodeIds = [],
   onClearNewBadges,
+  spotlightDocId = null,
+  spotlightDocName = null,
+  onClearSpotlight,
   editMode = false,
   editToolbar,
   canUndo = false,
@@ -276,6 +282,14 @@ export function MapCanvas({
   );
   const newNodeSet = useMemo(() => new Set(newNodeIds), [newNodeIds]);
   const hasQuizHighlight = filtered.visibleHighlightedIds.length > 0;
+  const rawNodeById = useMemo(() => {
+    const map = new Map<string, (typeof data.nodes)[number]>();
+    for (const n of data.nodes) {
+      map.set(n.id, n);
+    }
+    return map;
+  }, [data.nodes]);
+  const hasSpotlight = Boolean(spotlightDocId);
 
   const nodes = useMemo<Node<ConceptNodeData>[]>(() => {
     return layout.nodes.map((node) => {
@@ -283,6 +297,12 @@ export function MapCanvas({
       const hasChildren = Boolean(children && children.length > 0);
       const hiddenDescendantsCount = filtered.hiddenDescendantsById.get(node.id) ?? 0;
       const isQuizWrong = visibleHighlightedSet.has(node.id);
+      const rawNode = rawNodeById.get(node.id);
+      const isDocMatch =
+        hasSpotlight &&
+        spotlightDocId !== null &&
+        (rawNode?.source_doc_id === spotlightDocId ||
+          Boolean(rawNode?.source_doc_ids?.includes(spotlightDocId)));
 
       let searchState: NodeSearchState = 'normal';
       if (filtered.hasActiveSearch) {
@@ -308,6 +328,8 @@ export function MapCanvas({
           searchState,
           quizWrong: isQuizWrong,
           quizDimmed: hasQuizHighlight && !isQuizWrong,
+          docHighlighted: isDocMatch,
+          docDimmed: hasSpotlight && !isDocMatch,
           isNew: newNodeSet.has(node.id),
           showEditHandles: Boolean(editMode),
           onToggleCollapse: handleToggleCollapse,
@@ -325,6 +347,9 @@ export function MapCanvas({
     matchedSet,
     visibleHighlightedSet,
     hasQuizHighlight,
+    rawNodeById,
+    hasSpotlight,
+    spotlightDocId,
     newNodeSet,
     selectedNodeId,
     collapsedIds,
@@ -501,6 +526,23 @@ export function MapCanvas({
                 </Button>
               ) : null}
             </div>
+          </div>
+        ) : null}
+
+        {spotlightDocId && onClearSpotlight ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto flex items-center gap-2 rounded-lg border border-primary/40 bg-primary-soft-bg px-3 py-1.5 text-xs font-medium text-primary-soft-fg shadow-sm"
+          >
+            <span>Menyorot simpul dari: {spotlightDocName ?? 'Dokumen'}</span>
+            <button
+              type="button"
+              onClick={onClearSpotlight}
+              className="underline hover:opacity-80 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Tampilkan semua
+            </button>
           </div>
         ) : null}
 

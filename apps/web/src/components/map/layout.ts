@@ -11,6 +11,7 @@ export interface RawMapNode {
   detail?: string;
   level: number;
   source_doc_id?: string | null;
+  source_doc_ids?: string[];
   source_page?: number | null;
   edited_by_user?: boolean;
   pos_x?: number;
@@ -37,6 +38,8 @@ export type ConceptNodeData = {
   searchState?: NodeSearchState;
   quizWrong?: boolean;
   quizDimmed?: boolean;
+  docHighlighted?: boolean;
+  docDimmed?: boolean;
   isNew?: boolean;
   showEditHandles?: boolean;
   onToggleCollapse?: (nodeId: string) => void;
@@ -74,11 +77,18 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
 
   const hierarchyEdges: Edge[] = [];
   const treeEdgePairs = new Set<string>();
+  // Dagre rankdir LR menempatkan edge yang dimasukkan lebih dulu di posisi bawah,
+  // sehingga kita masukkan edge ke graf dalam urutan terbalik agar anak pertama tampil di atas.
+  for (let i = input.nodes.length - 1; i >= 0; i -= 1) {
+    const node = input.nodes[i];
+    if (node && node.parent_id !== null) {
+      graph.setEdge(node.parent_id, node.id);
+    }
+  }
   for (const node of input.nodes) {
     if (node.parent_id !== null) {
       treeEdgePairs.add(`${node.parent_id}->${node.id}`);
       treeEdgePairs.add(`${node.id}->${node.parent_id}`);
-      graph.setEdge(node.parent_id, node.id);
       const isPrimaryBranch = node.level <= 1;
       hierarchyEdges.push({
         id: `tree-${node.parent_id}-${node.id}`,

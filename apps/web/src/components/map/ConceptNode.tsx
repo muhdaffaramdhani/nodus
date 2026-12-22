@@ -14,7 +14,9 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
   const isMatch = searchState === 'match' || searchState === 'active-match';
   const isActiveMatch = searchState === 'active-match';
   const isQuizWrong = Boolean(nodeData.quizWrong);
-  const isDimmed = searchState === 'dimmed' || Boolean(nodeData.quizDimmed);
+  const isDocHighlighted = Boolean(nodeData.docHighlighted);
+  const isDimmed =
+    searchState === 'dimmed' || Boolean(nodeData.quizDimmed) || Boolean(nodeData.docDimmed);
   const hiddenCount = nodeData.hiddenDescendantsCount ?? 0;
   const hasHiddenDescendants = hiddenCount > 0;
   const showToggle = Boolean(nodeData.hasChildren && nodeData.onToggleCollapse);
@@ -42,7 +44,11 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
                   ? 'border-border-strong bg-surface text-foreground shadow-[var(--shadow-sm)] hover:border-primary/60'
                   : isLevel2
                     ? 'border-border bg-surface text-foreground hover:border-border-strong'
-                    : 'border-border/80 bg-subtle/50 text-foreground/90 hover:border-border-strong hover:bg-subtle/80',
+                    : 'border-border bg-surface text-foreground hover:border-border-strong hover:bg-subtle',
+        isDocHighlighted &&
+          !isMatch &&
+          !isQuizWrong &&
+          'border-2 border-primary ring-2 ring-primary/40 shadow-[var(--shadow-md)]',
         isActiveMatch &&
           'ring-2 ring-[var(--color-primary-500)] ring-offset-2 ring-offset-background',
         isRoot &&
@@ -50,7 +56,7 @@ function ConceptNodeInner({ id, data, selected }: NodeProps) {
           !isMatch &&
           !isQuizWrong &&
           'ring-2 ring-[var(--color-primary-500)] ring-offset-2 ring-offset-background',
-        isDimmed && !isMatch && !isQuizWrong && 'opacity-55',
+        isDimmed && !isMatch && !isQuizWrong && !isDocHighlighted && 'opacity-35',
       )}
     >
       {nodeData.isNew ? (

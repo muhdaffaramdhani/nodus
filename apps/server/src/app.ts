@@ -143,13 +143,17 @@ export function createApp({
     app.post(heavyPath, heavyRateLimit);
   }
 
-  app.get('/api/me', (c) => {
+  app.get('/api/me', async (c) => {
     const auth = c.get('auth');
+    const quota = adapters.quota.getDailyQuotaSummary
+      ? await adapters.quota.getDailyQuotaSummary(auth.userId, auth.email)
+      : undefined;
     return c.json(
       authMeResponseSchema.parse({
         user_id: auth.userId,
         email: auth.email ?? null,
         role: auth.role,
+        quota,
       }),
     );
   });

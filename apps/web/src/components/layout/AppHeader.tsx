@@ -143,6 +143,25 @@ export function AppHeader({ fullWidth = false }: AppHeaderProps) {
           </Link>
 
           <div className="flex items-center gap-2.5">
+            {mode === 'hosted' &&
+            user?.quota &&
+            !user.quota.unlimited &&
+            user.quota.upload &&
+            user.quota.quiz ? (
+              <div
+                className="hidden items-center gap-2 rounded-lg border border-border bg-subtle px-2.5 py-1.5 text-xs text-muted-foreground md:inline-flex"
+                title={`Sisa kuota harian (${user.quota.timeZone})`}
+              >
+                <span className="font-medium text-foreground">
+                  Unggah {user.quota.upload.remaining}/{user.quota.upload.limit}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-foreground">
+                  Kuis {user.quota.quiz.remaining}/{user.quota.quiz.limit}
+                </span>
+              </div>
+            ) : null}
+
             {user?.role === 'admin' ? (
               <Link
                 to="/admin"
@@ -193,6 +212,33 @@ export function AppHeader({ fullWidth = false }: AppHeaderProps) {
                     </p>
                     <p className="truncate text-xs text-muted-foreground">{subText}</p>
                   </div>
+
+                  {mode === 'hosted' &&
+                  user?.quota &&
+                  !user.quota.unlimited &&
+                  user.quota.upload &&
+                  user.quota.quiz ? (
+                    <>
+                      <div className="my-1 border-t border-border" />
+                      <div className="px-3 py-2 text-xs">
+                        <p className="mb-1 font-semibold text-muted-foreground">
+                          Sisa kuota harian
+                        </p>
+                        <div className="flex items-center justify-between py-0.5 text-foreground">
+                          <span>Unggah dokumen</span>
+                          <span className="tabular-nums font-semibold">
+                            {user.quota.upload.remaining}/{user.quota.upload.limit}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-0.5 text-foreground">
+                          <span>Pembuatan kuis</span>
+                          <span className="tabular-nums font-semibold">
+                            {user.quota.quiz.remaining}/{user.quota.quiz.limit}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
 
                   <div className="my-1 border-t border-border" />
 
