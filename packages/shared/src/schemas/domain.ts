@@ -108,3 +108,14 @@ export const attemptSchema = z.object({
   created_at: z.iso.datetime(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
+
+export const splitDocumentToSessionRequestSchema = z.object({
+  title: z.string().trim().min(1, 'Judul sesi wajib diisi').max(200, 'Judul sesi terlalu panjang'),
+});
+export type SplitDocumentToSessionRequest = z.infer<typeof splitDocumentToSessionRequestSchema>;
+
+export const splitDocumentToSessionResponseSchema = z.object({
+  session: sessionSchema,
+  document_id: z.string().trim().min(1),
+});
+export type SplitDocumentToSessionResponse = z.infer<typeof splitDocumentToSessionResponseSchema>;

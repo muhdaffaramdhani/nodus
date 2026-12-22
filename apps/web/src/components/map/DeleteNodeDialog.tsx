@@ -135,7 +135,7 @@ export function DeleteNodeDialog({
         {error ? (
           <div
             role="alert"
-            className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-danger-fg"
           >
             {error}
           </div>
@@ -148,7 +148,7 @@ export function DeleteNodeDialog({
           </div>
         ) : preview ? (
           <div className="border-border bg-subtle text-muted-foreground flex items-start gap-2 rounded-md border px-3 py-2.5">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-fg" aria-hidden="true" />
             <div className="space-y-1">
               <p>
                 {preview.descendant_count > 0

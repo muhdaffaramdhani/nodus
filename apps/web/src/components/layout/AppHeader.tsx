@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/lib/auth';
+import { applyThemePreference, getInitialDarkTheme } from '@/lib/theme';
 
 function getProfileStorageKey(userId: string | undefined): string {
   return `nodus-profile-name:${userId ?? 'local'}`;
@@ -44,21 +45,13 @@ function getAvatarInitials(displayName: string, fallback: string): string {
   return fallback.slice(0, 2).toUpperCase();
 }
 
-export function AppHeader() {
+export interface AppHeaderProps {
+  fullWidth?: boolean;
+}
+
+export function AppHeader({ fullWidth = false }: AppHeaderProps) {
   const { mode, user, signOut } = useAuth();
-  const [dark, setDark] = useState<boolean>(() => {
-    if (typeof window === 'undefined') {
-      return false;
-    }
-    const saved = window.localStorage.getItem('nodus-theme');
-    if (saved === 'dark') {
-      return true;
-    }
-    if (saved === 'light') {
-      return false;
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
+  const [dark, setDark] = useState<boolean>(() => getInitialDarkTheme());
 
   const storageKey = getProfileStorageKey(user?.user_id);
   const [nickname, setNickname] = useState<string>(() => {
@@ -80,14 +73,7 @@ export function AppHeader() {
   }, [storageKey]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (dark) {
-      root.classList.add('dark');
-      window.localStorage.setItem('nodus-theme', 'dark');
-    } else {
-      root.classList.remove('dark');
-      window.localStorage.setItem('nodus-theme', 'light');
-    }
+    applyThemePreference(dark);
   }, [dark]);
 
   useEffect(() => {
@@ -138,94 +124,105 @@ export function AppHeader() {
 
   return (
     <>
-      <header className="flex h-16 w-full shrink-0 items-center justify-between border-b border-border bg-surface px-4 sm:px-8 lg:px-20">
-        <Link to="/sessions" className="flex items-center gap-2">
-          <img
-            src="/favicon.png"
-            alt=""
-            className="size-9 rounded-lg object-cover shadow-sm"
-            aria-hidden="true"
-          />
-          <span className="font-display text-xl font-bold text-foreground">Nodus</span>
-        </Link>
+      <header className="w-full shrink-0 border-b border-border bg-surface">
+        <div
+          className={
+            fullWidth
+              ? 'flex h-16 w-full items-center justify-between px-4 sm:px-6'
+              : 'nodus-container flex h-16 items-center justify-between'
+          }
+        >
+          <Link to="/sessions" className="flex items-center gap-2">
+            <img
+              src="/favicon.png"
+              alt=""
+              className="size-9 rounded-lg object-cover shadow-sm"
+              aria-hidden="true"
+            />
+            <span className="font-display text-xl font-bold text-foreground">Nodus</span>
+          </Link>
 
-        <div className="flex items-center gap-2.5">
-          {user?.role === 'admin' ? (
-            <Link
-              to="/admin"
-              className="inline-flex h-10 items-center rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground hover:bg-subtle"
-            >
-              Admin
-            </Link>
-          ) : null}
-
-          <Button
-            variant="secondary"
-            size="icon"
-            className="size-10"
-            aria-label={dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-            onClick={() => setDark((prev) => !prev)}
-          >
-            {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
-
-          <div ref={menuContainerRef} className="relative">
-            <button
-              type="button"
-              aria-label="Menu profil"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((prev) => !prev)}
-              className="flex h-10 items-center gap-1.5 rounded-full border border-border bg-subtle py-1 pr-2.5 pl-1 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                {initials}
-              </span>
-              <ChevronDown
-                className={`size-4 text-muted-foreground transition-transform ${menuOpen ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-
-            {menuOpen ? (
-              <div
-                role="menu"
-                aria-label="Opsi akun"
-                className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-border bg-surface p-1.5 shadow-lg"
+          <div className="flex items-center gap-2.5">
+            {user?.role === 'admin' ? (
+              <Link
+                to="/admin"
+                className="inline-flex h-10 items-center rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground hover:bg-subtle"
               >
-                <div className="px-3 py-2.5">
-                  <p className="truncate text-sm font-semibold text-foreground">{effectiveName}</p>
-                  <p className="truncate text-xs text-muted-foreground">{subText}</p>
-                </div>
+                Admin
+              </Link>
+            ) : null}
 
-                <div className="my-1 border-t border-border" />
+            <Button
+              variant="secondary"
+              size="icon"
+              className="size-10 transition-colors duration-150"
+              aria-label={dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+              title={dark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+              onClick={() => setDark((prev) => !prev)}
+            >
+              {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </Button>
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={openProfileDialog}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground hover:bg-subtle"
+            <div ref={menuContainerRef} className="relative">
+              <button
+                type="button"
+                aria-label="Menu profil"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="flex h-10 items-center gap-1.5 rounded-full border border-border bg-subtle py-1 pr-2.5 pl-1 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                  {initials}
+                </span>
+                <ChevronDown
+                  className={`size-4 text-muted-foreground transition-transform ${menuOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {menuOpen ? (
+                <div
+                  role="menu"
+                  aria-label="Opsi akun"
+                  className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-border bg-surface p-1.5 shadow-lg"
                 >
-                  <User className="size-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Profil</span>
-                </button>
+                  <div className="px-3 py-2.5">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {effectiveName}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">{subText}</p>
+                  </div>
 
-                {mode === 'hosted' && user ? (
+                  <div className="my-1 border-t border-border" />
+
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void signOut();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-destructive hover:bg-subtle"
+                    onClick={openProfileDialog}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground hover:bg-subtle"
                   >
-                    <LogOut className="size-4" aria-hidden="true" />
-                    <span>Keluar</span>
+                    <User className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <span>Profil</span>
                   </button>
-                ) : null}
-              </div>
-            ) : null}
+
+                  {mode === 'hosted' && user ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void signOut();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-destructive hover:bg-subtle"
+                    >
+                      <LogOut className="size-4" aria-hidden="true" />
+                      <span>Keluar</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       </header>

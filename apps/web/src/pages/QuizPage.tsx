@@ -76,7 +76,7 @@ export function QuizPage() {
           </div>
         ) : error || !quiz ? (
           <div className="border-border bg-surface flex max-w-md flex-col items-center gap-4 rounded-xl border p-6 text-center shadow-sm">
-            <AlertTriangle className="size-8 text-red-600" aria-hidden="true" />
+            <AlertTriangle className="size-8 text-danger-fg" aria-hidden="true" />
             <p className="text-foreground text-sm font-medium">
               {error ?? 'Kuis tidak ditemukan.'}
             </p>

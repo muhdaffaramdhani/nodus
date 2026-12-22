@@ -48,6 +48,7 @@ import {
   type DocumentRow,
 } from '../repositories/index.js';
 import { serializeCompactExistingMap } from './merge-document.js';
+import { formatSuggestedTitleFromFileName } from './split-document-session.js';
 import { mergeChunkOperationsIntoMap } from './process-document.js';
 
 const MAX_PARTIAL_STATE_BYTES = 512 * 1024;
@@ -99,6 +100,7 @@ export interface ProcessDocumentStepResult {
   nodes_created?: number;
   links_created?: number;
   operations_count?: number;
+  suggested_session_title?: string;
   draft?: unknown;
   message?: string;
 }
@@ -386,6 +388,31 @@ export async function processDocumentStep(params: {
       const ops = state.merge_ops ?? [];
       const truncatedAddNodes = state.truncated_add_nodes ?? 0;
 
+      let suggestedSessionTitle: string | undefined;
+      if (ops.length === 0) {
+        suggestedSessionTitle = formatSuggestedTitleFromFileName(doc.file_name);
+        if (state.chunks_storage_path) {
+          try {
+            const rawChunks = await storage.get(state.chunks_storage_path);
+            if (rawChunks) {
+              const parsedChunks = JSON.parse(Buffer.from(rawChunks).toString('utf8')) as Array<{
+                text?: string;
+              }>;
+              const preview = parsedChunks
+                .map((c) => c.text ?? '')
+                .join('\n\n')
+                .trim()
+                .slice(0, 1500);
+              if (preview.length > 0) {
+                suggestedSessionTitle = await llm.suggestSessionTitle(preview);
+              }
+            }
+          } catch {
+            // Gunakan fallback dari nama file jika gagal mengambil pratinjau/LLM
+          }
+        }
+      }
+
       if (state.chunks_storage_path) {
         await storage.delete(state.chunks_storage_path).catch(() => {});
       }
@@ -405,6 +432,7 @@ export async function processDocumentStep(params: {
           completed_chunks: totalChunks,
           total_chunks: totalChunks,
           operations_count: 0,
+          suggested_session_title: suggestedSessionTitle,
           draft: null,
           message: 'Tidak ada konsep baru atau pelengkap yang perlu ditambahkan dari dokumen ini.',
         };
@@ -601,9 +629,84 @@ export async function processDocumentStep(params: {
       stepTokensOut = res.tokens_out;
       attemptsUsed = res.attempts;
 
-      const validation = validateMergeOutput({ operations: res.data.operations }, knownNodeRefs);
+      // Normalisasi referensi label -> id jika model menulis label simpul alih-alih UUID
+      const knownIds = new Set(knownNodeRefs.map((n) => n.id));
+      for (const op of res.data.operations) {
+        if (op.type === 'add_node') {
+          knownIds.add(op.temp_id);
+        }
+      }
+      const labelCounts = new Map<string, number>();
+      const labelCandidates = new Map<string, string>();
+      const registerLabel = (label: string, id: string) => {
+        const key = label.trim().toLowerCase();
+        if (!key) {
+          return;
+        }
+        labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
+        labelCandidates.set(key, id);
+      };
+      for (const n of existingNodes) {
+        registerLabel(n.label, n.id);
+      }
+      for (const op of accumulatedOps) {
+        if (op.type === 'add_node') {
+          registerLabel(op.label, op.temp_id);
+        }
+      }
+      for (const op of res.data.operations) {
+        if (op.type === 'add_node') {
+          registerLabel(op.label, op.temp_id);
+        }
+      }
+      const resolveRef = (ref: string): string => {
+        if (knownIds.has(ref)) {
+          return ref;
+        }
+        const key = ref.trim().toLowerCase();
+        if (labelCounts.get(key) === 1) {
+          return labelCandidates.get(key) ?? ref;
+        }
+        return ref;
+      };
+      const normalizedOps: MergeOperation[] = res.data.operations.map((op) => {
+        if (op.type === 'add_node') {
+          return { ...op, parent_id: resolveRef(op.parent_id) };
+        }
+        if (op.type === 'extend_detail') {
+          return { ...op, node_id: resolveRef(op.node_id) };
+        }
+        if (op.type === 'merge_into') {
+          return { ...op, target_node_id: resolveRef(op.target_node_id) };
+        }
+        if (op.type === 'add_link') {
+          return { ...op, from: resolveRef(op.from), to: resolveRef(op.to) };
+        }
+        return op;
+      });
+
+      let validation = validateMergeOutput({ operations: normalizedOps }, knownNodeRefs);
       if (!validation.success) {
-        throw new LlmValidationError(validation.errors.join('; '));
+        // Buang operasi yang merujuk node_id/parent_id yang tidak ada di peta (mis. saat materi berbeda topik)
+        const filteredOps = normalizedOps.filter((op) => {
+          if (op.type === 'add_node') {
+            return knownIds.has(op.parent_id);
+          }
+          if (op.type === 'extend_detail') {
+            return knownIds.has(op.node_id);
+          }
+          if (op.type === 'merge_into') {
+            return knownIds.has(op.target_node_id);
+          }
+          if (op.type === 'add_link') {
+            return knownIds.has(op.from) && knownIds.has(op.to);
+          }
+          return true;
+        });
+        validation = validateMergeOutput({ operations: filteredOps }, knownNodeRefs);
+        if (!validation.success) {
+          throw new LlmValidationError(validation.errors.join('; '));
+        }
       }
 
       for (const op of validation.data.operations) {

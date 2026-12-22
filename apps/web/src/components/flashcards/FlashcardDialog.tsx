@@ -7,7 +7,7 @@ import {
   Shuffle,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RawMapNode } from '@/components/map/layout';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -28,6 +28,8 @@ export interface FlashcardDialogProps {
 }
 
 type DeckScope = 'all' | 'subtree';
+type TransitionStage = 'idle' | 'leaving-next' | 'leaving-prev';
+const DECK_TRANSITION_MS = 200;
 
 export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: FlashcardDialogProps) {
   const selectedNode = useMemo(
@@ -41,6 +43,19 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
   const [flipped, setFlipped] = useState(false);
   const [marks, setMarks] = useState<Record<string, FlashcardMark>>({});
   const [completed, setCompleted] = useState(false);
+  const [transitionStage, setTransitionStage] = useState<TransitionStage>('idle');
+  const transitionTimerRef = useRef<number | null>(null);
+
+  const clearTransitionTimer = useCallback(() => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearTransitionTimer();
+  }, [clearTransitionTimer]);
 
   const baseCards = useMemo(() => {
     const scopeNode = scope === 'subtree' && selectedNode ? selectedNode.id : null;
@@ -56,47 +71,74 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
 
   useEffect(() => {
     if (!open) {
+      clearTransitionTimer();
+      setTransitionStage('idle');
       return;
     }
+    clearTransitionTimer();
     setDeck(baseCards);
     setCurrentIndex(0);
     setFlipped(false);
     setMarks({});
     setCompleted(false);
-  }, [open, baseCards]);
+    setTransitionStage('idle');
+  }, [open, baseCards, clearTransitionTimer]);
 
   const activeCard = deck[currentIndex] ?? null;
+  const nextCard = deck[currentIndex + 1] ?? null;
+  const thirdCard = deck[currentIndex + 2] ?? null;
   const progress = useMemo(() => countKnownFlashcards(deck, marks), [deck, marks]);
 
   const handlePrev = useCallback(() => {
-    setCompleted(false);
-    setFlipped(false);
-    setCurrentIndex((prev) => Math.max(0, prev - 1));
-  }, []);
-
-  const handleNext = useCallback(() => {
-    setFlipped(false);
-    if (currentIndex + 1 >= deck.length) {
-      setCompleted(true);
+    if (transitionStage !== 'idle' || currentIndex === 0) {
       return;
     }
-    setCurrentIndex((prev) => prev + 1);
-  }, [currentIndex, deck.length]);
+    setCompleted(false);
+    setFlipped(false);
+    setTransitionStage('leaving-prev');
+    clearTransitionTimer();
+    transitionTimerRef.current = window.setTimeout(() => {
+      setCurrentIndex((prev) => Math.max(0, prev - 1));
+      setTransitionStage('idle');
+    }, DECK_TRANSITION_MS);
+  }, [transitionStage, currentIndex, clearTransitionTimer]);
 
-  const handleMark = useCallback(
-    (mark: FlashcardMark) => {
-      if (!activeCard) {
-        return;
-      }
-      setMarks((prev) => ({ ...prev, [activeCard.nodeId]: mark }));
-      setFlipped(false);
+  const handleNext = useCallback(() => {
+    if (transitionStage !== 'idle') {
+      return;
+    }
+    setFlipped(false);
+    setTransitionStage('leaving-next');
+    clearTransitionTimer();
+    transitionTimerRef.current = window.setTimeout(() => {
       if (currentIndex + 1 >= deck.length) {
         setCompleted(true);
       } else {
         setCurrentIndex((prev) => prev + 1);
       }
+      setTransitionStage('idle');
+    }, DECK_TRANSITION_MS);
+  }, [transitionStage, currentIndex, deck.length, clearTransitionTimer]);
+
+  const handleMark = useCallback(
+    (mark: FlashcardMark) => {
+      if (!activeCard || transitionStage !== 'idle') {
+        return;
+      }
+      setMarks((prev) => ({ ...prev, [activeCard.nodeId]: mark }));
+      setFlipped(false);
+      setTransitionStage('leaving-next');
+      clearTransitionTimer();
+      transitionTimerRef.current = window.setTimeout(() => {
+        if (currentIndex + 1 >= deck.length) {
+          setCompleted(true);
+        } else {
+          setCurrentIndex((prev) => prev + 1);
+        }
+        setTransitionStage('idle');
+      }, DECK_TRANSITION_MS);
     },
-    [activeCard, currentIndex, deck.length],
+    [activeCard, transitionStage, currentIndex, deck.length, clearTransitionTimer],
   );
 
   const handleShuffle = useCallback(() => {
@@ -227,7 +269,7 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
           </div>
         ) : completed ? (
           <div className="flex flex-col items-center gap-4 rounded-lg border border-border bg-subtle px-4 py-8 text-center">
-            <CheckCircle2 className="size-8 text-emerald-600" aria-hidden="true" />
+            <CheckCircle2 className="size-8 text-success-fg" aria-hidden="true" />
             <div className="flex flex-col gap-1">
               <p className="text-foreground text-base font-semibold">Sesi flashcard selesai!</p>
               <p className="text-muted-foreground text-sm">
@@ -258,8 +300,8 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
                   className={cn(
                     'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium',
                     currentMark === 'known'
-                      ? 'bg-emerald-50 text-emerald-800'
-                      : 'bg-amber-50 text-amber-800',
+                      ? 'bg-success-bg text-success-fg'
+                      : 'bg-warning-bg text-warning-fg',
                   )}
                 >
                   {currentMark === 'known' ? 'Ditandai: Hafal' : 'Ditandai: Belum hafal'}
@@ -267,44 +309,111 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
               ) : null}
             </div>
 
-            <button
-              type="button"
-              aria-pressed={flipped}
-              aria-label={
-                flipped
-                  ? `Sisi belakang kartu: ${activeCard.back}. Tekan untuk kembali ke depan.`
-                  : `Sisi depan kartu: ${activeCard.front}. Tekan untuk melihat penjelasan.`
-              }
-              onClick={() => setFlipped((v) => !v)}
-              className={cn(
-                'flex min-h-[200px] w-full flex-col items-center justify-center gap-3 rounded-xl border p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                flipped
-                  ? 'border-primary/40 bg-primary/5'
-                  : 'border-border bg-subtle hover:border-primary/30',
-              )}
-            >
-              <span className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-                {flipped ? 'Belakang (Penjelasan)' : 'Depan (Konsep)'}
-              </span>
-              <p
+            <div className="relative w-full pb-5">
+              {thirdCard ? (
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    'pointer-events-none absolute inset-x-0 top-0 z-10 aspect-[85.6/54] rounded-xl border border-border bg-surface transition-all duration-200 ease-out',
+                    transitionStage === 'leaving-next'
+                      ? 'translate-y-2 scale-[0.96] opacity-75'
+                      : 'translate-y-4 scale-[0.92] opacity-45',
+                  )}
+                />
+              ) : null}
+
+              {nextCard ? (
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    'pointer-events-none absolute inset-x-0 top-0 z-20 flex aspect-[85.6/54] flex-col items-center justify-center rounded-xl border border-border bg-surface p-6 text-center shadow-[var(--shadow-sm)] transition-all duration-200 ease-out',
+                    transitionStage === 'leaving-next'
+                      ? 'translate-y-0 scale-100 opacity-100'
+                      : 'translate-y-2 scale-[0.96] opacity-85',
+                  )}
+                >
+                  <span className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wider uppercase">
+                    Kartu Berikutnya
+                  </span>
+                  <p className="font-display line-clamp-2 text-base font-semibold text-foreground/80">
+                    {nextCard.front}
+                  </p>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                aria-pressed={flipped}
+                aria-label={
+                  flipped
+                    ? `Sisi belakang kartu: ${activeCard.back}. Tekan untuk kembali ke depan.`
+                    : `Sisi depan kartu: ${activeCard.front}. Tekan untuk melihat penjelasan.`
+                }
+                onClick={() => {
+                  if (transitionStage === 'idle') {
+                    setFlipped((v) => !v);
+                  }
+                }}
+                style={{ perspective: '1100px' }}
                 className={cn(
-                  'whitespace-pre-wrap text-foreground',
-                  flipped ? 'text-sm leading-relaxed' : 'font-display text-lg font-semibold',
+                  'relative z-30 block aspect-[85.6/54] w-full cursor-pointer rounded-xl text-center transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
+                  transitionStage === 'leaving-next' &&
+                    'translate-x-5 translate-y-4 scale-90 opacity-0',
+                  transitionStage === 'leaving-prev' &&
+                    '-translate-x-5 translate-y-2 scale-95 opacity-0',
                 )}
               >
-                {flipped ? activeCard.back : activeCard.front}
-              </p>
-              <span className="text-muted-foreground mt-2 text-xs">
-                Klik kartu atau tekan Spasi untuk membalik
-              </span>
-            </button>
+                <div
+                  style={{
+                    transformStyle: 'preserve-3d',
+                    transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
+                    transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                  className="relative h-full w-full"
+                >
+                  <div
+                    style={{ backfaceVisibility: 'hidden' }}
+                    className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl border border-border-strong bg-surface p-6 shadow-[var(--shadow-md)] hover:border-primary/40"
+                  >
+                    <span className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+                      Depan (Konsep)
+                    </span>
+                    <p className="font-display line-clamp-3 text-lg font-semibold text-foreground">
+                      {activeCard.front}
+                    </p>
+                    <span className="text-muted-foreground mt-1 text-xs">
+                      Klik kartu atau tekan Spasi untuk membalik
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      backfaceVisibility: 'hidden',
+                      transform: 'rotateY(180deg)',
+                    }}
+                    className="absolute inset-0 flex flex-col items-center justify-between gap-2 overflow-y-auto rounded-xl border border-primary/40 bg-surface p-5 shadow-[var(--shadow-md)] ring-1 ring-inset ring-primary/15"
+                  >
+                    <span className="text-primary-soft-fg shrink-0 text-[11px] font-semibold tracking-wider uppercase">
+                      Belakang (Penjelasan)
+                    </span>
+                    <p className="my-auto whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                      {activeCard.back}
+                    </p>
+                    <span className="text-muted-foreground shrink-0 text-xs">
+                      Klik kartu atau tekan Spasi untuk kembali
+                    </span>
+                  </div>
+                </div>
+              </button>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={currentIndex === 0}
+                className="px-2.5"
+                disabled={currentIndex === 0 || transitionStage !== 'idle'}
                 onClick={handlePrev}
                 aria-label="Kartu sebelumnya"
               >
@@ -312,20 +421,24 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
                 <span>Sebelumnya</span>
               </Button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
+                  className="px-2.5"
+                  disabled={transitionStage !== 'idle'}
                   onClick={() => handleMark('learning')}
                 >
-                  <XCircle className="size-4 text-amber-600" aria-hidden="true" />
+                  <XCircle className="size-4 text-warning-fg" aria-hidden="true" />
                   <span>Belum hafal</span>
                 </Button>
                 <Button
                   type="button"
                   variant="primary"
                   size="sm"
+                  className="px-2.5"
+                  disabled={transitionStage !== 'idle'}
                   onClick={() => handleMark('known')}
                 >
                   <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -337,6 +450,8 @@ export function FlashcardDialog({ open, onClose, nodes, selectedNodeId }: Flashc
                 type="button"
                 variant="secondary"
                 size="sm"
+                className="px-2.5"
+                disabled={transitionStage !== 'idle'}
                 onClick={handleNext}
                 aria-label="Kartu berikutnya"
               >

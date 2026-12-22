@@ -23,7 +23,7 @@ export interface WorkspaceErrorStateProps {
 export function WorkspaceErrorState({ message, onRetry }: WorkspaceErrorStateProps) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+      <div className="flex size-12 items-center justify-center rounded-full bg-danger-bg text-danger-fg">
         <AlertTriangle className="size-6" aria-hidden="true" />
       </div>
       <div className="max-w-md space-y-1">
@@ -90,7 +90,7 @@ export function WorkspaceEmptyState({ documents, onOpenUpload }: WorkspaceEmptyS
     const firstError = failedDocs[0]?.error_message ?? 'Dokumen gagal diproses.';
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+        <div className="flex size-12 items-center justify-center rounded-full bg-danger-bg text-danger-fg">
           <AlertTriangle className="size-6" aria-hidden="true" />
         </div>
         <div className="max-w-md space-y-1.5">

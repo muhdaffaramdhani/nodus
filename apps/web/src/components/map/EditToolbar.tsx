@@ -93,7 +93,7 @@ export function EditToolbar({
         title={isRoot ? 'Simpul akar tidak dapat dihapus' : 'Hapus simpul'}
         onClick={onDelete}
       >
-        <Trash2 className="size-3.5 text-red-600" aria-hidden="true" />
+        <Trash2 className="size-3.5 text-danger-fg" aria-hidden="true" />
         <span>Hapus</span>
       </Button>
 

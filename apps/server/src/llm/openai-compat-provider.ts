@@ -79,7 +79,11 @@ export class OpenAICompatLlmProvider implements LlmProvider {
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');
-      if (response.status === 429 || response.status >= 500) {
+      if (
+        response.status === 429 ||
+        response.status >= 500 ||
+        (response.status === 400 && errText.includes('upstream_invalid_request'))
+      ) {
         throw new LlmTransientError(
           `LLM sementara gagal (HTTP ${response.status}): ${errText.slice(0, 200)}`,
           response.status,

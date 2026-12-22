@@ -85,7 +85,7 @@ function SessionTitleDialog({
         <p className="text-xs text-muted-foreground">
           Gunakan nama mata kuliah atau topik agar mudah ditemukan kembali.
         </p>
-        {error ? <p className="text-xs font-medium text-red-600">{error}</p> : null}
+        {error ? <p className="text-xs font-medium text-danger-fg">{error}</p> : null}
       </form>
     </Dialog>
   );
@@ -191,7 +191,7 @@ export function DeleteSessionDialog({
           Sesi <strong className="text-foreground">{session?.title}</strong> beserta seluruh
           dokumen, peta konsep, dan riwayat kuis di dalamnya akan dihapus permanen.
         </p>
-        {error ? <p className="text-xs font-medium text-red-600">{error}</p> : null}
+        {error ? <p className="text-xs font-medium text-danger-fg">{error}</p> : null}
       </div>
     </Dialog>
   );

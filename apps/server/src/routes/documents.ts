@@ -6,6 +6,7 @@ import {
   requestUploadUrlResponseSchema,
   requestUploadUrlSchema,
   sanitizeFileName,
+  splitDocumentToSessionRequestSchema,
 } from '@nodus/shared';
 import { Hono } from 'hono';
 import { StorageProviderError } from '../adapters/hosted-storage.js';
@@ -38,6 +39,10 @@ import {
   ProcessStepError,
   runDocumentStepsToCompletion,
 } from '../services/process-document-step.js';
+import {
+  splitDocumentToNewSession,
+  SplitDocumentSessionError,
+} from '../services/split-document-session.js';
 import { enqueueSessionTask } from '../services/session-queue.js';
 
 function toPublicDocument(doc: DocumentRow) {
@@ -452,6 +457,32 @@ export function createDocumentsRouter({ env, db, storage, quota, llm }: Document
       }
       const message = error instanceof Error ? error.message : 'Gagal memproses dokumen.';
       return c.json({ error: message }, 422);
+    }
+  });
+
+  router.post('/documents/:documentId/split-to-session', async (c) => {
+    const { userId } = c.get('auth');
+    const documentId = c.req.param('documentId');
+
+    const rawBody: unknown = await c.req.json().catch(() => null);
+    const parsed = splitDocumentToSessionRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Judul sesi tidak valid' }, 400);
+    }
+
+    try {
+      const result = await splitDocumentToNewSession({
+        userId,
+        db: db.db,
+        documentId,
+        title: parsed.data.title,
+      });
+      return c.json(result, 201);
+    } catch (error) {
+      if (error instanceof SplitDocumentSessionError) {
+        return c.json({ error: error.message }, error.statusCode);
+      }
+      throw error;
     }
   });
 

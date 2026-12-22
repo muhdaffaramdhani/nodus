@@ -62,8 +62,8 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir: 'LR',
-    nodesep: 28,
-    ranksep: 72,
+    nodesep: 24,
+    ranksep: 88,
     marginx: 24,
     marginy: 24,
   });
@@ -76,17 +76,19 @@ export function layoutGraphLeftToRight(input: LayoutInput): LayoutResult {
   for (const node of input.nodes) {
     if (node.parent_id !== null) {
       graph.setEdge(node.parent_id, node.id);
+      const isPrimaryBranch = node.level <= 1;
       hierarchyEdges.push({
         id: `tree-${node.parent_id}-${node.id}`,
         source: node.parent_id,
         target: node.id,
-        type: 'smoothstep',
+        type: 'default',
         selectable: false,
         deletable: false,
         focusable: false,
         style: {
-          stroke: 'var(--color-border-strong)',
-          strokeWidth: 1.5,
+          stroke: isPrimaryBranch ? 'var(--color-primary-500)' : 'var(--color-border-strong)',
+          strokeWidth: isPrimaryBranch ? 2 : 1.5,
+          opacity: isPrimaryBranch ? 0.55 : 0.85,
         },
       });
     }

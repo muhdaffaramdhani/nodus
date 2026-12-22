@@ -1,7 +1,7 @@
 import { aiMapOutputSchema, getAiMapJsonSchema, type AiMapOutput } from '@nodus/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
-import { buildExtractMapPrompt } from './prompts.js';
+import { buildExtractMapPrompt, buildSuggestSessionTitlePrompt } from './prompts.js';
 import {
   LlmProviderError,
   LlmTransientError,
@@ -181,5 +181,27 @@ export class LlmService {
       jsonSchema: getAiMapJsonSchema() as Record<string, unknown>,
       temperature: 0.2,
     });
+  }
+
+  async suggestSessionTitle(documentPreview: string): Promise<string> {
+    const schema = z.object({
+      title: z.string().trim().min(1).max(120),
+    });
+    const res = await this.generateStructured({
+      task: 'light',
+      messages: buildSuggestSessionTitlePrompt(documentPreview),
+      schema,
+      schemaName: 'ai_session_title',
+      jsonSchema: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title'],
+        properties: {
+          title: { type: 'string' },
+        },
+      },
+      temperature: 0.2,
+    });
+    return res.data.title;
   }
 }

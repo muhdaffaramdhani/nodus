@@ -156,7 +156,7 @@ export function DeleteDocumentDialog({
         {error ? (
           <div
             role="alert"
-            className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+            className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-danger-fg"
           >
             {error}
           </div>
@@ -188,7 +188,7 @@ export function DeleteDocumentDialog({
                       id="delete-preview-removed"
                       className="text-foreground flex items-center gap-1.5 font-semibold"
                     >
-                      <Trash2 className="size-3.5 shrink-0 text-red-600" aria-hidden="true" />
+                      <Trash2 className="size-3.5 shrink-0 text-danger-fg" aria-hidden="true" />
                       <span>Simpul yang akan dihapus ({preview.nodes_to_delete.length})</span>
                     </h3>
                     <ul className="border-border bg-subtle space-y-1 rounded-md border p-2.5">
@@ -208,7 +208,7 @@ export function DeleteDocumentDialog({
                       className="text-foreground flex items-center gap-1.5 font-semibold"
                     >
                       <ShieldCheck
-                        className="size-3.5 shrink-0 text-emerald-600"
+                        className="size-3.5 shrink-0 text-success-fg"
                         aria-hidden="true"
                       />
                       <span>Simpul yang dipertahankan ({preview.nodes_to_retain.length})</span>

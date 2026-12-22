@@ -36,8 +36,8 @@ function StatusPill({ active }: { active: boolean }) {
       className={cn(
         'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
         active
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-          : 'border-rose-200 bg-rose-50 text-rose-800',
+          ? 'border-success-border bg-success-bg text-success-fg'
+          : 'border-danger-border bg-danger-bg text-danger-fg',
       )}
     >
       {active ? (
@@ -265,7 +265,7 @@ export function AdminPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <AppHeader />
-      <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-8">
+      <main className="nodus-container flex flex-col gap-8 py-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold text-foreground">Dashboard Admin</h1>

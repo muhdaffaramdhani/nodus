@@ -36,10 +36,10 @@ function ScoreBadge({ score }: { score: number }) {
 
   const badgeStyle =
     meta.tier === 'high'
-      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+      ? 'border-success-border bg-success-bg text-success-fg'
       : meta.tier === 'medium'
-        ? 'border-amber-200 bg-amber-50 text-amber-800'
-        : 'border-rose-200 bg-rose-50 text-rose-800';
+        ? 'border-warning-border bg-warning-bg text-warning-fg'
+        : 'border-danger-border bg-danger-bg text-danger-fg';
 
   const Icon = meta.tier === 'high' ? CheckCircle2 : meta.tier === 'medium' ? Info : AlertTriangle;
 
@@ -115,7 +115,7 @@ export function QuizHistoryDialog({ open, onClose, sessionId }: QuizHistoryDialo
         {!loading && error ? (
           <div
             role="alert"
-            className="flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+            className="flex flex-col gap-3 rounded-lg border border-danger-border bg-danger-bg p-4 text-sm text-danger-fg"
           >
             <div className="flex items-start gap-2">
               <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
