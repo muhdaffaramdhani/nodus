@@ -48,8 +48,8 @@ export class PdfjsPageRenderer implements PdfPageRenderer {
 
     const loadingTask = pdfjsLib.getDocument({
       data: bytes,
-      useSystemFonts: true,
-      disableFontFace: true,
+      useSystemFonts: false,
+      disableFontFace: false,
       verbosity: 0,
     });
 
@@ -84,6 +84,8 @@ export class PdfjsPageRenderer implements PdfPageRenderer {
 
         const canvas = createCanvas(width, height);
         const context = canvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, width, height);
         await page.render({
           canvas: canvas as unknown as HTMLCanvasElement,
           canvasContext: context as unknown as CanvasRenderingContext2D,
