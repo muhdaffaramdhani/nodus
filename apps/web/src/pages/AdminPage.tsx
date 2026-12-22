@@ -13,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   createAdminAllowlistEntry,
+  deleteAdminAllowlistEntry,
   getAdminUsageSummary,
   listAdminAllowlist,
   resetAdminQuota,
@@ -93,6 +95,8 @@ export function AdminPage() {
     { scope: 'all' } | { scope: 'user'; email: string } | null
   >(null);
   const [resettingQuota, setResettingQuota] = useState(false);
+  const [pendingDeleteEmail, setPendingDeleteEmail] = useState<string | null>(null);
+  const [deletingEmail, setDeletingEmail] = useState(false);
 
   // Dialog tambah email
   const [addOpen, setAddOpen] = useState(false);
@@ -304,6 +308,26 @@ export function AdminPage() {
       setError(err instanceof Error ? err.message : 'Gagal mereset kuota.');
     } finally {
       setResettingQuota(false);
+    }
+  };
+
+  const handleConfirmDeleteEmail = async () => {
+    if (!pendingDeleteEmail) {
+      return;
+    }
+    setDeletingEmail(true);
+    setQuotaFeedback(null);
+    try {
+      await deleteAdminAllowlistEntry(pendingDeleteEmail);
+      const removed = pendingDeleteEmail;
+      setPendingDeleteEmail(null);
+      setQuotaFeedback(`Email ${removed} berhasil dihapus dari allowlist.`);
+      await loadData();
+    } catch (err) {
+      setPendingDeleteEmail(null);
+      setError(err instanceof Error ? err.message : 'Gagal menghapus email.');
+    } finally {
+      setDeletingEmail(false);
     }
   };
 
@@ -524,6 +548,24 @@ export function AdminPage() {
                                     <Pencil className="size-3.5" aria-hidden="true" />
                                     <span>Ubah</span>
                                   </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="size-8 text-muted-foreground hover:text-danger-fg"
+                                    disabled={
+                                      user?.email?.toLowerCase() === entry.email.toLowerCase()
+                                    }
+                                    title={
+                                      user?.email?.toLowerCase() === entry.email.toLowerCase()
+                                        ? 'Tidak dapat menghapus akun sendiri'
+                                        : `Hapus ${entry.email}`
+                                    }
+                                    aria-label={`Hapus ${entry.email}`}
+                                    onClick={() => setPendingDeleteEmail(entry.email)}
+                                  >
+                                    <Trash2 className="size-4" aria-hidden="true" />
+                                  </Button>
                                 </div>
                               </td>
                             </tr>
@@ -583,6 +625,17 @@ export function AdminPage() {
                             >
                               <Pencil className="size-3.5" aria-hidden="true" />
                               <span>Ubah</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-muted-foreground hover:text-danger-fg"
+                              disabled={user?.email?.toLowerCase() === entry.email.toLowerCase()}
+                              aria-label={`Hapus ${entry.email}`}
+                              onClick={() => setPendingDeleteEmail(entry.email)}
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
                             </Button>
                           </div>
                         </li>
@@ -825,6 +878,43 @@ export function AdminPage() {
                 onClick={() => void handleConfirmQuotaReset()}
               >
                 {resettingQuota ? 'Mereset...' : 'Ya, Reset Kuota'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+
+      {/* Dialog konfirmasi hapus email */}
+      <Dialog
+        open={Boolean(pendingDeleteEmail)}
+        onClose={() => setPendingDeleteEmail(null)}
+        title="Hapus Email dari Allowlist"
+      >
+        {pendingDeleteEmail ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-foreground">
+              Apakah Anda yakin ingin menghapus{' '}
+              <span className="font-semibold">{pendingDeleteEmail}</span> dari daftar akses?
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Pengguna ini tidak akan bisa masuk ke aplikasi sampai didaftarkan kembali.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={deletingEmail}
+                onClick={() => setPendingDeleteEmail(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deletingEmail}
+                onClick={() => void handleConfirmDeleteEmail()}
+              >
+                {deletingEmail ? 'Menghapus...' : 'Ya, Hapus Email'}
               </Button>
             </div>
           </div>

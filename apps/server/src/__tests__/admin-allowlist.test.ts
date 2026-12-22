@@ -272,4 +272,40 @@ describe('Admin allowlist & usage endpoints (Task 6.3)', () => {
     expect(accAfter?.total_tokens_in).toBe(500);
     expect(accAfter?.total_tokens_out).toBe(150);
   });
+
+  it('menghapus email user dengan perlindungan anti-lockout', async () => {
+    const app = makeTestApp();
+    const adminHeaders = {
+      'x-test-role': 'admin',
+      'x-test-email': 'admin1@example.com',
+    };
+
+    // Tidak bisa menghapus diri sendiri
+    const selfDelete = await app.request('/api/admin/allowlist/admin1%40example.com', {
+      method: 'DELETE',
+      headers: adminHeaders,
+    });
+    expect(selfDelete.status).toBe(400);
+
+    // Non-admin ditolak
+    const nonAdminDelete = await app.request('/api/admin/allowlist/dosen%40example.com', {
+      method: 'DELETE',
+      headers: { 'x-test-role': 'user', 'x-test-email': 'dosen@example.com' },
+    });
+    expect(nonAdminDelete.status).toBe(403);
+
+    // Hapus user biasa berhasil
+    const okDelete = await app.request('/api/admin/allowlist/dosen%40example.com', {
+      method: 'DELETE',
+      headers: adminHeaders,
+    });
+    expect(okDelete.status).toBe(200);
+
+    // Hapus ulang mengembalikan 404
+    const missingDelete = await app.request('/api/admin/allowlist/dosen%40example.com', {
+      method: 'DELETE',
+      headers: adminHeaders,
+    });
+    expect(missingDelete.status).toBe(404);
+  });
 });

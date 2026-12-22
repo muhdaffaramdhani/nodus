@@ -618,6 +618,12 @@ export async function updateAdminAllowlistEntry(
   return data.entry;
 }
 
+export async function deleteAdminAllowlistEntry(email: string): Promise<void> {
+  await requestJson<{ ok: boolean }>(`/api/admin/allowlist/${encodeURIComponent(email)}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function getAdminUsageSummary(): Promise<AdminUsageSummary> {
   return requestJson<AdminUsageSummary>('/api/admin/usage');
 }
